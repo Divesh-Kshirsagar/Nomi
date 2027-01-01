@@ -33,6 +33,7 @@ class FeedbackPreferences {
     this.soundsEnabled = false,
   });
 
+  bool hidden = false, widgetAmounts = false;
   bool motionEnabled;
   bool hapticsEnabled;
   bool soundsEnabled;

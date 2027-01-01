@@ -32,6 +32,8 @@ Future<void> main() async {
       prefs.motionEnabled = values['motion'] != false;
       prefs.hapticsEnabled = values['haptics'] != false;
       prefs.soundsEnabled = values['sounds'] == true;
+      prefs.widgetAmounts = values['widgetAmounts'] == true;
+      prefs.hidden = values['hidden'] == true;
     } catch (_) {}
     runApp(
       Nomi(
@@ -269,7 +271,13 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    hide = fb.preferences.hidden;
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid)
+      widgetChannel.setMethodCallHandler((call) async {
+        if (mounted && call.method == 'openSavings' && l.settings != null)
+          go('Savings');
+      });
     if (l.settings != null) {
       syncWidget();
       firstPermissionCheck();
@@ -280,10 +288,11 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   Future<void> syncWidget() async {
     if (!Platform.isAndroid) return;
     try {
-      await widgetChannel.invokeMethod<void>(
+      final open = await widgetChannel.invokeMethod<bool>(
         'sync',
-        l.q('select count(*) n from marks').first['n'],
+        l.widgetSummary(hidden: hide || !fb.preferences.widgetAmounts),
       );
+      if (mounted && open == true) go('Savings');
     } on PlatformException {
       // A launcher failure must never interrupt the ledger.
     } on MissingPluginException {
@@ -292,6 +301,14 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   }
 
   Future<void> pinWidget() async {
+    if (!await ask(
+      'Add savings widget?',
+      'Your home screen will show the saved amount and streak. Use Hide balances on Home to mask amounts. Resize the widget for a compact layout.',
+      'Continue',
+    ))
+      return;
+    if (!mounted) return;
+    preferencesChanged(() => fb.preferences.widgetAmounts = true);
     await syncWidget();
     if (!mounted) return;
     try {
@@ -307,6 +324,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (Platform.isAndroid) widgetChannel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     fb.silence();
     scroll.dispose();
@@ -318,6 +336,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) fb.silence();
     if (state == AppLifecycleState.resumed && l.settings != null) {
       setState(() => l.atomic(l.cycles));
+      syncWidget();
       syncAlerts();
     }
   }
@@ -341,7 +360,11 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   }
 
   void dismissGuide() => setState(() => guidance = false);
-  void togglePrivacy() => setState(() => hide = !hide);
+  void togglePrivacy() {
+    preferencesChanged(() => fb.preferences.hidden = hide = !hide);
+    syncWidget();
+  }
+
   void refresh() {
     if (mounted) {
       setState(() {});
@@ -373,7 +396,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
 
   String sectionOrigin = 'Menu';
   void go(String s) {
-    if(s!="Savings")celebration=null;
+    if (s != "Savings") celebration = null;
     if (page == 'Home' || page == 'Menu') sectionOrigin = page;
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() => page = s);
@@ -455,6 +478,8 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       'motion': p.motionEnabled,
       'haptics': p.hapticsEnabled,
       'sounds': p.soundsEnabled,
+      'widgetAmounts': p.widgetAmounts,
+      'hidden': hide,
     });
     _writes = _writes
         .then((_) => vault.write(key: 'feedback', value: data))
@@ -773,6 +798,18 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     title('Currency'),
     line(Icons.lock_outline, '${l.code}  ·  Permanently locked', '', null),
     title('Preferences', 19),
+    if (Platform.isAndroid)
+      SwitchListTile(
+        title: const Text('Show savings on widget'),
+        subtitle: const Text(
+          'Show amounts on your home screen when balances are visible.',
+        ),
+        value: fb.preferences.widgetAmounts,
+        onChanged: (v) {
+          preferencesChanged(() => fb.preferences.widgetAmounts = v);
+          syncWidget();
+        },
+      ),
     GlassPanel(
       child: Column(
         children: [

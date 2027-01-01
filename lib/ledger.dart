@@ -238,6 +238,28 @@ class Ledger {
     cycles();
   }
 
+  RecordMap widgetSummary({bool hidden = false}) {
+    final marks = q('select n,saved_on from marks');
+    final numbers = marks.map((r) => r['n'] as int).toSet();
+    final next = Iterable.generate(
+      365,
+      (i) => i + 1,
+    ).firstWhere((n) => !numbers.contains(n), orElse: () => 0);
+    return {
+      'days': numbers.length,
+      'next': next,
+      'streak': streak,
+      'last': marks.fold<String>(
+        '',
+        (s, r) => s.compareTo(r['saved_on']) > 0 ? s : r['saved_on'],
+      ),
+      'saved': hidden
+          ? '••••'
+          : money(numbers.fold<int>(0, (a, b) => a + b) * factor),
+      'goal': hidden ? '••••' : money(66795 * factor),
+    };
+  }
+
   int get streak {
     final days = q('select distinct saved_on from marks')
         .map((r) => r['saved_on'])
