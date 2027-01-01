@@ -14,13 +14,22 @@ void main() {
           DateTime.utc(2027, 1, 1, 13, 30).millisecondsSinceEpoch,
         );
         expect(
-          tz.TZDateTime.parse(
-            zone,
-            '2027-01-01 09:00:00',
-          ).millisecondsSinceEpoch,
+          dueReminderTime(zone, '2027-01-01').millisecondsSinceEpoch,
           DateTime.utc(2027, 1, 1, 3, 30).millisecondsSinceEpoch,
         );
       }
     },
   );
+  test('Due reminders follow daylight saving in the target zone', () {
+    loadReminderZones();
+    final zone = reminderZone('America/New_York');
+    expect(
+      dueReminderTime(zone, '2027-01-01').toUtc(),
+      DateTime.utc(2027, 1, 1, 14),
+    );
+    expect(
+      dueReminderTime(zone, '2027-07-01').toUtc(),
+      DateTime.utc(2027, 7, 1, 13),
+    );
+  });
 }

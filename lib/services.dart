@@ -57,6 +57,13 @@ tz.Location reminderZone(String id) {
 
 void loadReminderZones() => zones.initializeTimeZones();
 
+tz.TZDateTime dueReminderTime(tz.Location zone, String day) {
+  // Ledger dates are calendar days. Use UTC only to read their components
+  // without inheriting the host time zone.
+  final date = DateTime.parse('${day}T00:00:00Z');
+  return tz.TZDateTime(zone, date.year, date.month, date.day, 9);
+}
+
 class Alerts {
   final plugin = FlutterLocalNotificationsPlugin();
   Future<void>? initialized;
@@ -155,7 +162,7 @@ class Alerts {
  union all select due,'Installment due' from installments where expected>(select coalesce(sum(principal),0) from repayments where installment=installments.id)
  order by 1""",
     )) {
-      final t = tz.TZDateTime.parse(zone, "${row['due']} 09:00:00");
+      final t = dueReminderTime(zone, row['due']);
       if (t.isAfter(now) && i < 60) await add(i++, t, row['label']);
     }
   }
