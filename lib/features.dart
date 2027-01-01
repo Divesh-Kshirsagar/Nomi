@@ -592,14 +592,14 @@ extension _Features on _State {
     ];
   }
 
-  List<Widget> savings() {
+  Widget savings() {
     final c = l.q('select * from challenges').first;
     final p = l.q('select * from progress').first;
     final marked = l.q('select n from marks').map((r) => r['n']).toSet();
-    final free = [
-      for (int i = 1; i <= 365; i++)
-        if (!marked.contains(i)) i,
-    ];
+    final next = Iterable<int>.generate(
+      365,
+      (i) => i + 1,
+    ).where((day) => !marked.contains(day)).firstOrNull;
     final seq = c['mode'] == 'sequence';
     final columns = ((min(620.0, MediaQuery.sizeOf(context).width) - 40) / 64)
         .floor()
@@ -610,6 +610,7 @@ extension _Features on _State {
         'Day $n',
         '${undo ? "Release" : "Reserve"} ${l.money(n * l.factor)}? Account totals stay unchanged.',
         undo ? 'Undo' : 'Mark saved',
+        animate: false,
       )) {
         return;
       }
@@ -642,199 +643,163 @@ extension _Features on _State {
       syncWidget();
     }
 
-    return [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
-          color: Colors.white24,
-          border: Border.all(color: Colors.white70),
-        ),
+    final colors = Theme.of(context).colorScheme;
+    final streak = l.streak;
+    void challengeSettings() => form(
+      'Challenge settings',
+      {
+        'Order': seq ? options('Sequential|Any') : options('Any|Sequential'),
+        'Reserve in': {
+          c['wallet'] ?? '': wallets[c['wallet']] ?? 'Unlinked',
+          '': 'Unlinked',
+          ...wallets,
+        },
+      },
+      (v) => l.run("update challenges set mode=?,wallet=?", [
+        v['Order'] == 'Any' ? 'any' : 'sequence',
+        v['Reserve in'] == '' ? null : v['Reserve in'],
+      ]),
+      hint:
+          'Choose days in order or pick any amount that fits. Linking an '
+          'account reserves savings without moving money. Changes apply to future days.',
+    );
+
+    final header = <Widget>[
+      GlassPanel(
+        opaque: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AspectRatio(aspectRatio: 1672 / 941, child: photo('save')),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: title('365-day challenge', 19)),
-                      if (Platform.isAndroid)
-                        IconButton(
-                          tooltip: 'Add savings widget',
-                          onPressed: pinWidget,
-                          icon: const Icon(Icons.widgets_outlined),
-                        ),
-                    ],
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Total saved', style: NomiType.subtitle),
+                ),
+                if (Platform.isAndroid)
+                  IconButton(
+                    tooltip: 'Add savings widget',
+                    onPressed: pinWidget,
+                    icon: const Icon(Icons.widgets_outlined),
                   ),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(end: (p['saved_units'] as int).toDouble()),
-                    duration: fb.duration(
-                      context,
-                      const Duration(milliseconds: 360),
-                    ),
-                    builder: (_, amount, child) => title(
-                      '${l.money(amount.round() * l.factor)} / ${l.money(66795 * l.factor)}',
-                      22,
-                    ),
-                  ),
-                  if (celebration != null)
-                    TweenAnimationBuilder<double>(
-                      key: ValueKey(celebration),
-                      tween: Tween(begin: 0, end: 1),
-                      duration: fb.duration(
-                        context,
-                        const Duration(milliseconds: 600),
-                      ),
-                      builder: (_, v, child) => Transform.scale(
-                        scale: 1 + .1 * sin(v * pi),
-                        child: child,
-                      ),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          '✨  $celebration  ✨',
-                          style: NomiType.subtitle,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: NomiSpace.sm),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(end: marked.length / 365),
-                    duration: fb.duration(
-                      context,
-                      const Duration(milliseconds: 280),
-                    ),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, progress, child) => LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 8,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  gap,
-                  Text(
-                    '${marked.length} of 365 days   ·   ${(marked.length * 100 / 365).round()}%   ·   ${l.streak} day streak',
-                  ),
-                  const SizedBox(height: NomiSpace.sm),
-                  Text('${l.money(p["remaining_units"] * l.factor)} remaining'),
-                ],
+                IconButton(
+                  tooltip: 'Challenge settings',
+                  onPressed: challengeSettings,
+                  icon: const Icon(Icons.tune_rounded),
+                ),
+              ],
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: title(l.money(p['saved_units'] * l.factor), 36),
               ),
             ),
+            Text(
+              'Goal ${l.money(66795 * l.factor)}',
+              style: NomiType.caption.copyWith(color: colors.onSurfaceVariant),
+            ),
+            gap,
+            LinearProgressIndicator(
+              value: marked.length / 365,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              semanticsLabel: 'Days saved',
+            ),
+            const SizedBox(height: NomiSpace.md),
+            Wrap(
+              spacing: NomiSpace.lg,
+              runSpacing: NomiSpace.xs,
+              children: [
+                Text('${marked.length} of 365 days', style: NomiType.subtitle),
+                if (streak > 0)
+                  Text('$streak-day streak', style: NomiType.caption),
+              ],
+            ),
+            if (celebration != null) ...[
+              gap,
+              Semantics(
+                liveRegion: true,
+                child: Text(celebration!, style: NomiType.subtitle),
+              ),
+            ],
           ],
         ),
       ),
       gap,
-      line(
-        Icons.tune,
-        seq ? 'Sequential' : 'Pick any day',
-        wallets[c['wallet']] ?? 'No linked account',
-        () => form(
-          'Challenge settings',
-          {
-            'Order': seq
-                ? options('Sequential|Any')
-                : options('Any|Sequential'),
-            'Reserve in': {
-              c['wallet'] ?? '': wallets[c['wallet']] ?? 'Unlinked',
-              '': 'Unlinked',
-              ...wallets,
-            },
-          },
-          (v) => l.run("update challenges set mode=?,wallet=?", [
-            v['Order'] == 'Any' ? 'any' : 'sequence',
-            v['Reserve in'] == '' ? null : v['Reserve in'],
-          ]),
-          hint: 'Changes apply to future marks.',
-        ),
-      ),
-      const Text(
-        'Marking a day reserves money in the linked account without moving it. Tap a completed day to undo.',
-        style: NomiType.caption,
-      ),
-      if (Platform.isAndroid)
-        const Text(
-          'Tap the widget icon above to add progress to your home screen.',
-          style: NomiType.caption,
-        ),
-      gap,
-      if (marked.isEmpty && guidance)
-        guide(
-          Icons.lightbulb_outline,
-          'How it works',
-          'Sequential follows days 1 to 365. Pick any day lets you save small amounts on tight days and larger ones on payday.',
-          button('Mark your first day', () => mark(1)),
-          dismiss: dismissGuide,
-        )
-      else if (free.isEmpty)
-        title('Challenge complete!')
-      else
+      if (next != null)
         button(
-          seq ? 'Save day ${free.first}' : 'Pick a random day',
-          () => mark(seq ? free.first : free[Random().nextInt(free.length)]),
-        ),
+          marked.isEmpty && next == 1
+              ? 'Mark your first day'
+              : 'Save day $next · ${l.money(next * l.factor)}',
+          () => mark(next),
+        )
+      else
+        title('Challenge complete!'),
       gap,
-      if (free.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ActionChip(
-            label: Text("Today's pick: Day ${free.first}"),
-            onPressed: () => mark(free.first),
-          ),
-        ),
-      gap,
-      for (int start = 1; start <= 365; start += columns)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 9),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              for (int n = start; n < start + columns; n++)
-                if (n > 365)
-                  const SizedBox.square(dimension: 52)
-                else
-                  Semantics(
-                    selected: marked.contains(n),
-                    label: 'Day $n, ${l.money(n * l.factor)}',
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(17),
-                          side: BorderSide(color: Colors.white54),
-                        ),
-                        fixedSize: const Size.square(52),
-                        minimumSize: const Size.square(48),
-                        padding: EdgeInsets.zero,
-                        backgroundColor: marked.contains(n)
-                            ? Theme.of(context).colorScheme.primary
-                            : Colors.white24,
-                        foregroundColor: marked.contains(n)
-                            ? Theme.of(context).colorScheme.onPrimary
-                            : Theme.of(context).colorScheme.onSurface,
-                      ),
-                      onPressed:
-                          seq && !marked.contains(n) && n != free.firstOrNull
-                          ? null
-                          : () => mark(n),
-                      child: AnimatedSwitcher(
-                        duration: fb.duration(
-                          context,
-                          const Duration(milliseconds: 180),
-                        ),
-                        transitionBuilder: (child, a) => ScaleTransition(
-                          scale: Tween(begin: 0.72, end: 1.0).animate(a),
-                          child: FadeTransition(opacity: a, child: child),
-                        ),
-                        child: Text('$n', key: ValueKey(marked.contains(n))),
-                      ),
-                    ),
-                  ),
-            ],
-          ),
-        ),
+      title('Savings days', 20),
+      Text(
+        seq
+            ? 'Save in order. Tap a saved day to undo.'
+            : 'Pick any day. Tap a saved day to undo.',
+        style: NomiType.caption.copyWith(color: colors.onSurfaceVariant),
+      ),
+      const SizedBox(height: NomiSpace.sm),
     ];
+    final dayStyle = TextButton.styleFrom(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: const BorderSide(color: Colors.white54),
+      ),
+      fixedSize: const Size.square(52),
+      minimumSize: const Size.square(48),
+      padding: EdgeInsets.zero,
+      animationDuration: Duration.zero,
+      splashFactory: NoSplash.splashFactory,
+      backgroundColor: Colors.white24,
+      foregroundColor: colors.onSurface,
+    );
+    final savedStyle = dayStyle.copyWith(
+      backgroundColor: WidgetStatePropertyAll(colors.primary),
+      foregroundColor: WidgetStatePropertyAll(colors.onPrimary),
+    );
+    return CustomScrollView(
+      controller: scroll,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          sliver: SliverList.list(children: header),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisExtent: 61,
+            ),
+            itemCount: 365,
+            addAutomaticKeepAlives: false,
+            addRepaintBoundaries: false,
+            itemBuilder: (context, index) {
+              final day = index + 1;
+              final selected = marked.contains(day);
+              final enabled = !seq || selected || day == next;
+              return Center(
+                child: Semantics(
+                  selected: selected,
+                  label: 'Day $day, $day ${l.code}',
+                  child: TextButton(
+                    style: selected ? savedStyle : dayStyle,
+                    onPressed: enabled ? () => mark(day) : null,
+                    child: Text('$day'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> addBill() async {
@@ -878,23 +843,30 @@ extension _Features on _State {
   }
 
   List<Widget> bills() {
-    final rows = l.q(
-      'select b.*,c.id cycle,c.due,c.actual,c.paid_at from bills b join cycles c on b.id=c.bill order by paid_at is not null,case when paid_at is null then due end,paid_at desc',
-    );
+    final rows = l.q('''
+      select b.*, c.id cycle, c.due, c.actual, c.paid_at,
+             s.bill is not null as stopped
+      from bills b
+      left join cycles c on b.id=c.bill
+      left join stopped_bills s on s.bill=b.id
+      order by c.id is null or c.paid_at is not null, c.due, c.paid_at desc
+    ''');
+    final pending = rows
+        .where((row) => row['cycle'] != null && row['paid_at'] == null)
+        .toList();
     return [
-      if (rows.any((r) => r['paid_at'] == null))
+      if (pending.isNotEmpty)
         summary(
           Icons.receipt_long_outlined,
           'Pending · estimated total',
           l.money(
-            rows
-                .where((r) => r['paid_at'] == null)
-                .fold<int>(
-                  0,
-                  (v, r) => v + ((r['actual'] as int?) ?? estimate(r)),
-                ),
+            pending.fold<int>(
+              0,
+              (total, row) =>
+                  total + ((row['actual'] as int?) ?? estimate(row)),
+            ),
           ),
-          detail: 'Next due ${rows.first["due"]}',
+          detail: 'Next due ${pending.first["due"]}',
         ),
       if (rows.isEmpty)
         guide(
@@ -903,38 +875,91 @@ extension _Features on _State {
           'Track fixed bills, variable amounts, daily deliveries like milk, or meter readings.',
           button('Add first bill', addBill),
         )
-      else if (rows.any((r) => r['paid_at'] == null))
-        button('Add bill', addBill),
-      gap,
-      if (rows.isNotEmpty && rows.every((r) => r['paid_at'] != null)) ...[
+      else if (pending.isNotEmpty)
+        button('Add bill', addBill)
+      else ...[
         illustration(5),
         guide(
           Icons.done_all,
           'All bills settled ✓',
-          'Nothing due right now. Recurring bills appear here automatically.',
+          'Nothing due right now.',
           button('Add a bill', addBill),
         ),
       ],
-      for (final r in rows)
-        line(
-          Icons.receipt_long_outlined,
-          r['name'],
-          '${r["paid_at"] == null ? (r["due"].compareTo(today) < 0 ? "Overdue" : "Due") : "Paid"} · ${r["due"]}',
-          r['paid_at'] == null
-              ? () => bill(r)
-              : () async {
-                  if (await ask(
-                    'Reopen ${r["name"]}?',
-                    'This returns the cycle to pending and removes any expense created for this payment.',
-                    'Reopen',
-                  )) {
-                    l.atomic(() => l.reopen(r['cycle']));
-                    refresh();
-                  }
-                },
-          value: l.money(r['actual'] ?? estimate(r)),
-        ),
+      gap,
+      for (final r in rows) billRow(r),
     ];
+  }
+
+  Widget billRow(RecordMap row) {
+    final stopped = row['stopped'] == 1;
+    final hasCycle = row['cycle'] != null;
+    final paid = row['paid_at'] != null;
+    final name = row['name'] as String;
+    final billId = row['id'] as String;
+    final status = !hasCycle
+        ? 'Discontinued'
+        : paid
+        ? stopped
+              ? 'Paid · Discontinued'
+              : 'Paid'
+        : row['due'].compareTo(today) < 0
+        ? 'Overdue'
+        : 'Due';
+
+    return line(
+      Icons.receipt_long_outlined,
+      name,
+      [
+        status,
+        if (hasCycle) row['due'],
+        if (hasCycle) l.money(row['actual'] ?? estimate(row)),
+      ].join(' · '),
+      stopped || !hasCycle
+          ? null
+          : paid
+          ? () => reopenBill(row)
+          : () => bill(row),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Manage $name',
+        onSelected: (action) => manageBill(billId, name, action),
+        itemBuilder: (_) => [
+          if (!stopped && row['cadence'] != 'Once')
+            const PopupMenuItem(value: 'stop', child: Text('Discontinue bill')),
+          const PopupMenuItem(value: 'delete', child: Text('Delete bill')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> reopenBill(RecordMap row) async {
+    if (await ask(
+          'Reopen ${row["name"]}?',
+          'This returns the cycle to pending and removes any expense created for this payment.',
+          'Reopen',
+        ) &&
+        mounted) {
+      l.atomic(() => l.reopen(row['cycle']));
+      refresh();
+    }
+  }
+
+  Future<void> manageBill(String id, String name, String action) async {
+    final stop = action == 'stop';
+    final confirmed = await ask(
+      stop ? 'Discontinue $name?' : 'Delete $name?',
+      stop
+          ? 'Unpaid cycles and reminders will be removed. Paid cycles and their expenses will stay in your history.'
+          : 'This permanently removes the bill, its cycles, and any expenses logged by those payments. Account balances will update.',
+      stop ? 'Discontinue' : 'Delete',
+    );
+    if (!confirmed || !mounted) return;
+    if (stop) {
+      l.stopBill(id);
+    } else {
+      l.deleteBill(id);
+    }
+    refresh();
   }
 
   int estimate(RecordMap r) {

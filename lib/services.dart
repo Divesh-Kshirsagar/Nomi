@@ -116,7 +116,16 @@ class Alerts {
     return ok == true;
   }
 
-  Future<void> schedule(Ledger l) async {
+  Future<void> _scheduled = Future.value();
+
+  Future<void> schedule(Ledger l) {
+    // Let the latest ledger change run after any earlier cancel-and-reschedule.
+    final run = _scheduled.then((_) => _schedule(l));
+    _scheduled = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return run;
+  }
+
+  Future<void> _schedule(Ledger l) async {
     await (initialized ??= init());
     if (l.settings!['reminders'] == 0) return plugin.cancelAll();
     final zone = reminderZone(
@@ -141,7 +150,7 @@ class Alerts {
         iOS: DarwinNotificationDetails(),
       ),
     );
-    if (l.q('select count(*) n from marks').first['n'] < 365) {
+    if (l.savedDays < 365) {
       await add(
         1,
         tz.TZDateTime(

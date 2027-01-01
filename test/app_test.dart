@@ -68,9 +68,22 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.grid_view_rounded));
     await t.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNothing);
     await tap('Mark your first day');
     await tap('Mark saved');
     expect(l.streak, 1);
+    expect(find.text('365'), findsNothing);
+    await t.scrollUntilVisible(
+      find.text('365'),
+      500,
+      scrollable: find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tap('365');
+    await tap('Mark saved');
+    expect(l.q('select n from marks where n=365'), hasLength(1));
     await t.tap(find.byIcon(Icons.menu_rounded));
     await t.pumpAndSettle();
     for (final label in [
@@ -91,6 +104,28 @@ void main() {
         await tap('Electricity');
         await tap('Mark as paid');
         expect(l.accounts.first['balance'], -15400);
+        Future<void> manageElectricity() async {
+          final menu = find.byTooltip('Manage Electricity').first;
+          await t.ensureVisible(menu);
+          await t.pumpAndSettle();
+          await t.tap(menu);
+          await t.pumpAndSettle();
+        }
+
+        await manageElectricity();
+        await tap('Discontinue bill');
+        await tap('Discontinue');
+        expect(l.q('select * from cycles where paid_at is null'), isEmpty);
+        expect(l.accounts.first['balance'], -15400);
+        await manageElectricity();
+        await tap('Delete bill');
+        await tap('Go back');
+        expect(l.q('select * from bills'), hasLength(1));
+        await manageElectricity();
+        await tap('Delete bill');
+        await tap('Delete');
+        expect(l.q('select * from bills'), isEmpty);
+        expect(l.accounts.first['balance'], -3400);
       }
       if (label == 'Loans') {
         await tap('Add loan');

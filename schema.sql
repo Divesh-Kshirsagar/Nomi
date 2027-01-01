@@ -1,5 +1,5 @@
 PRAGMA foreign_keys=ON;
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 CREATE TABLE settings(
  id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT UNIQUE NOT NULL,
  currency TEXT NOT NULL CHECK(currency GLOB '[A-Z][A-Z][A-Z]'),
@@ -39,6 +39,7 @@ CREATE VIEW net AS SELECT person,sum(CASE WHEN src IS NULL THEN -amount ELSE amo
 CREATE TABLE bills(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT REFERENCES categories,
  basis TEXT NOT NULL CHECK(basis IN ('fixed','variable','unit','meter')),anchor TEXT NOT NULL,
  cadence TEXT NOT NULL,estimate INTEGER,unit TEXT,rate_decimal TEXT,auto_log INTEGER DEFAULT 0) STRICT;
+CREATE TABLE stopped_bills(bill TEXT PRIMARY KEY REFERENCES bills) STRICT;
 CREATE TABLE cycles(id TEXT PRIMARY KEY,bill TEXT NOT NULL REFERENCES bills,period_start TEXT NOT NULL,
  due TEXT NOT NULL,actual INTEGER CHECK(actual>=0),paid_at TEXT,expense TEXT UNIQUE REFERENCES transactions,
  UNIQUE(bill,period_start),CHECK(paid_at IS NULL OR actual IS NOT NULL),CHECK(expense IS NULL OR paid_at IS NOT NULL)) STRICT;

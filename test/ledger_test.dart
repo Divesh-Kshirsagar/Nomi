@@ -7,15 +7,13 @@ import 'package:sqlite3/sqlite3.dart';
 void main() {
   Ledger fresh() =>
       Ledger(sqlite3.openInMemory(), File('schema.sql').readAsStringSync());
-  test('Widget formats the correct goal, hides totals and suggests the first open day', () {
+  test('Widget progress counts marked days and reflects undo', () {
     final l = fresh()..start('JPY', 'UTC');
+    expect(l.savedDays, 0);
     l.run("insert into marks values('main',240,?,null)", [today]);
-    final info = l.widgetSummary();
-    expect(info['saved'], l.money(240));
-    expect(info['goal'], l.money(66795));
-    expect(info['next'], 1);
-    expect(info['streak'], 1);
-    expect(l.widgetSummary(hidden: true)['saved'], '••••');
+    expect(l.savedDays, 1);
+    l.run('delete from marks where n=240');
+    expect(l.savedDays, 0);
   });
   test('currency, transfers, settlement, bills, restore', () {
     final l = fresh()..start('INR', 'Asia/Kolkata');

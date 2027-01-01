@@ -62,4 +62,39 @@ void main() {
     l.pay('r-$feb', 100, null);
     expect(l.q('select * from cycles order by due').last['due'], '$year-03-31');
   });
+  test('bill migration and backups preserve discontinuation', () {
+    final db = sqlite3.openInMemory();
+    db.execute(
+      schema
+          .replaceFirst('user_version=2', 'user_version=1')
+          .replaceFirst(
+            'CREATE TABLE stopped_bills(bill TEXT PRIMARY KEY REFERENCES bills) STRICT;',
+            '',
+          ),
+    );
+    final l = Ledger(db, schema)..start('USD', 'UTC');
+    l.run(
+      "insert into bills(id,name,basis,anchor,cadence) values('r','Rent','fixed',?,'Monthly')",
+      [today],
+    );
+    l.cycles();
+    l.pay('r-$today', 100, 'cash');
+    l.stopBill('r');
+    l.cycles();
+    l.reopen('r-$today');
+    expect(l.q('select * from cycles'), hasLength(1));
+    expect(l.accounts.first['balance'], -100);
+    final restored = Ledger(sqlite3.openInMemory(), schema)
+      ..restore(l.snapshot());
+    restored.cycles();
+    expect(restored.q('select * from cycles'), hasLength(1));
+    restored.deleteBill('r');
+    expect(restored.q('select * from cycles'), isEmpty);
+    expect(restored.accounts.first['balance'], 0);
+
+    final oldBackup = l.snapshot()..remove('stopped_bills');
+    final legacy = Ledger(sqlite3.openInMemory(), schema)..restore(oldBackup);
+    expect(legacy.q('select * from stopped_bills'), isEmpty);
+    expect(legacy.accounts.first['balance'], -100);
+  });
 }

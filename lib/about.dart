@@ -92,34 +92,50 @@ extension _AboutNomi on _State {
       ('Social profile', social),
     ])
       if (link.$2.isNotEmpty)
-        line(Icons.open_in_new, link.$1, '', () => openLink(link.$2)),
+        line(
+          Icons.open_in_new,
+          link.$1,
+          '',
+          () => openLink(link.$2),
+          plainIcon: true,
+        ),
     if (repository.isNotEmpty) ...[
       line(
         Icons.feedback_outlined,
         'Report a bug or request a feature',
         '',
         () => openLink('$repository/issues'),
+        plainIcon: true,
       ),
-      line(Icons.share_outlined, 'Share Nomi', '', shareNomi),
+      line(Icons.share_outlined, 'Share Nomi', '', shareNomi, plainIcon: true),
     ],
     line(
       Icons.shield_outlined,
       'Privacy policy',
       '',
       () => document('PRIVACY.md'),
+      plainIcon: true,
     ),
     line(
       Icons.article_outlined,
       'Terms & disclaimer',
       '',
       () => document('TERMS.md'),
+      plainIcon: true,
     ),
-    line(Icons.code, 'GNU GPL v3 or later', '', () => document('LICENSE')),
+    line(
+      Icons.code,
+      'GNU GPL v3 or later',
+      '',
+      () => document('LICENSE'),
+      plainIcon: true,
+    ),
     line(
       Icons.library_books_outlined,
       'Open-source licenses',
       '',
       () => showLicensePage(context: context, applicationName: 'Nomi'),
+      plainIcon: true,
     ),
   ];
 }

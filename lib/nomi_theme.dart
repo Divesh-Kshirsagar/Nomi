@@ -34,6 +34,7 @@ ThemeData nomiTheme(Brightness brightness) {
         fontWeight: FontWeight.w600,
       ),
       subtitleTextStyle: TextStyle(
+        fontFamily: 'Inter',
         color: scheme.onSurfaceVariant,
         fontSize: 13,
         height: 1.45,

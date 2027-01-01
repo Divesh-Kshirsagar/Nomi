@@ -38,8 +38,16 @@ class Ledger {
   final Database db;
   Ledger(this.db, String schema) {
     db.execute('pragma foreign_keys=on');
-    if (q('pragma user_version').first.values.first == 0) {
+    final version = q('pragma user_version').first.values.first;
+    if (version == 0) {
       atomic(() => db.execute(schema));
+    } else if (version == 1) {
+      atomic(() {
+        run(
+          'CREATE TABLE stopped_bills(bill TEXT PRIMARY KEY REFERENCES bills) STRICT',
+        );
+        run('pragma user_version=2');
+      });
     }
   }
   ResultSet q(String sql, [List<Object?> args = const []]) =>
@@ -171,7 +179,9 @@ class Ledger {
   }
 
   void cycles() {
-    for (final b in q('select * from bills')) {
+    for (final b in q(
+      'select * from bills where id not in (select bill from stopped_bills)',
+    )) {
       final start = DateTime.parse(b['anchor']);
       for (int i = 0; ; i++) {
         DateTime due = start;
@@ -205,9 +215,42 @@ class Ledger {
     }
   }
 
+  void stopBill(String bill) {
+    atomic(() {
+      run('insert or ignore into stopped_bills values(?)', [bill]);
+      _removeBillCycles(bill, pendingOnly: true);
+    });
+  }
+
+  void deleteBill(String bill) {
+    atomic(() {
+      final expenses = q(
+        "select expense from cycles where bill=? and expense is not null",
+        [bill],
+      );
+      _removeBillCycles(bill, pendingOnly: false);
+      for (final row in expenses) {
+        run('delete from tagged where tx=?', [row['expense']]);
+        run("delete from transactions where id=? and kind='expense'", [
+          row['expense'],
+        ]);
+      }
+      run('delete from stopped_bills where bill=?', [bill]);
+      run('delete from bills where id=?', [bill]);
+    });
+  }
+
+  void _removeBillCycles(String bill, {required bool pendingOnly}) {
+    final where = pendingOnly ? 'bill=? and paid_at is null' : 'bill=?';
+    final cycles = 'select id from cycles where $where';
+    run('delete from reminders where cycle in ($cycles)', [bill]);
+    run('delete from usage where cycle in ($cycles)', [bill]);
+    run('delete from cycles where $where', [bill]);
+  }
+
   void reopen(String cycle) {
     final row = q(
-      'select expense from cycles where id=? and paid_at is not null',
+      'select expense from cycles where id=? and paid_at is not null and bill not in (select bill from stopped_bills)',
       [cycle],
     ).firstOrNull;
     if (row == null) return;
@@ -243,27 +286,7 @@ class Ledger {
     cycles();
   }
 
-  RecordMap widgetSummary({bool hidden = false}) {
-    final marks = q('select n,saved_on from marks');
-    final numbers = marks.map((r) => r['n'] as int).toSet();
-    final next = Iterable.generate(
-      365,
-      (i) => i + 1,
-    ).firstWhere((n) => !numbers.contains(n), orElse: () => 0);
-    return {
-      'days': numbers.length,
-      'next': next,
-      'streak': streak,
-      'last': marks.fold<String>(
-        '',
-        (s, r) => s.compareTo(r['saved_on']) > 0 ? s : r['saved_on'],
-      ),
-      'saved': hidden
-          ? '••••'
-          : money(numbers.fold<int>(0, (a, b) => a + b) * factor),
-      'goal': hidden ? '••••' : money(66795 * factor),
-    };
-  }
+  int get savedDays => q('select count(*) n from marks').first['n'] as int;
 
   int get streak {
     final days = q('select distinct saved_on from marks')
@@ -291,6 +314,7 @@ class Ledger {
     'people',
     'person_entries',
     'bills',
+    'stopped_bills',
     'cycles',
     'usage',
     'debts',
@@ -317,7 +341,11 @@ class Ledger {
         final length = q('pragma table_info($t)').length;
         final sql =
             'insert into $t values (${List.filled(length, "?").join(",")})';
-        for (final row in data[t] as List) {
+        // Backups created before bill discontinuation have no such table.
+        final rows = t == 'stopped_bills' && !data.containsKey(t)
+            ? const []
+            : data[t] as List;
+        for (final row in rows) {
           final values = List<Object?>.from(row);
           if (t == 'challenges' && values[2] == 'sequence') {
             sequential = true;

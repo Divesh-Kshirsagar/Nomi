@@ -22,7 +22,7 @@ class MainActivity : FlutterActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "sync" -> {
-                    SavingsWidget.sync(this, call.arguments as Map<*, *>)
+                    SavingsWidget.sync(this, call.arguments as Int)
                     val open = intent.action == SavingsWidget.OPEN
                     if (open) intent.action = null
                     result.success(open)

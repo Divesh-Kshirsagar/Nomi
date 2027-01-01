@@ -1,3 +1,5 @@
 <resources>
-    <string name="widget_heading"><b>Nomi</b> · Savings</string>
+    <string name="widget_heading">Savings days</string>
+    <string name="widget_default_days">0 / 365</string>
+    <string name="widget_days">%1$d / 365</string>
 </resources>

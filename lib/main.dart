@@ -46,7 +46,6 @@ Future<void> main() async {
       prefs.motionEnabled = values['motion'] != false;
       prefs.hapticsEnabled = values['haptics'] != false;
       prefs.soundsEnabled = values['sounds'] == true;
-      prefs.widgetAmounts = values['widgetAmounts'] == true;
       prefs.hidden = values['hidden'] == true;
     } catch (_) {}
     runApp(
@@ -239,6 +238,7 @@ Widget line(
   VoidCallback? tap, {
   String? value,
   bool plainIcon = false,
+  Widget? trailing,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 9),
   child: Builder(
@@ -254,17 +254,19 @@ Widget line(
         leading: plainIcon ? Icon(icon, size: 22) : badge(icon),
         title: Text(label),
         subtitle: detail.isEmpty ? null : Text(detail),
-        trailing: value != null
-            ? ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 118),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(value, style: NomiType.amount),
-                ),
-              )
-            : tap == null
-            ? null
-            : const Icon(Icons.chevron_right),
+        trailing:
+            trailing ??
+            (value != null
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 118),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(value, style: NomiType.amount),
+                    ),
+                  )
+                : tap == null
+                ? null
+                : const Icon(Icons.chevron_right)),
         onTap: tap,
       ),
     ),
@@ -279,7 +281,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   final scroll = ScrollController();
   String page = 'Home', search = '', personId = '', accountId = '';
   int slide = 0;
-  bool hide = false, busy = false, guidance = true;
+  bool hide = false, busy = false;
   String? celebration;
 
   @override
@@ -304,10 +306,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   Future<void> syncWidget() async {
     if (!Platform.isAndroid) return;
     try {
-      final open = await widgetChannel.invokeMethod<bool>(
-        'sync',
-        l.widgetSummary(hidden: hide || !fb.preferences.widgetAmounts),
-      );
+      final open = await widgetChannel.invokeMethod<bool>('sync', l.savedDays);
       if (mounted && open == true) go('Savings');
     } on PlatformException {
       // A launcher failure must never interrupt the ledger.
@@ -319,13 +318,12 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   Future<void> pinWidget() async {
     if (!await ask(
       'Add savings widget?',
-      'Your home screen will show the saved amount and streak. Use Hide balances on Home to mask amounts. Resize the widget for a compact layout.',
+      'Your home screen will show how many days you’ve saved. Tap the widget to open Savings.',
       'Continue',
     )) {
       return;
     }
     if (!mounted) return;
-    preferencesChanged(() => fb.preferences.widgetAmounts = true);
     await syncWidget();
     if (!mounted) return;
     try {
@@ -379,10 +377,8 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
-  void dismissGuide() => setState(() => guidance = false);
   void togglePrivacy() {
     preferencesChanged(() => fb.preferences.hidden = hide = !hide);
-    syncWidget();
   }
 
   void refresh() {
@@ -433,9 +429,15 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     'Home' || 'Savings' || 'Menu' || 'Welcome' => 'Home',
     _ => sectionOrigin,
   });
-  Future<bool> ask(String heading, String body, String yes) async =>
+  Future<bool> ask(
+    String heading,
+    String body,
+    String yes, {
+    bool animate = true,
+  }) async =>
       await showDialog<bool>(
         context: context,
+        animationStyle: animate ? null : AnimationStyle.noAnimation,
         builder: (ctx) => AlertDialog(
           title: Text(heading),
           content: SingleChildScrollView(child: SelectableText(body)),
@@ -499,7 +501,6 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       'motion': p.motionEnabled,
       'haptics': p.hapticsEnabled,
       'sounds': p.soundsEnabled,
-      'widgetAmounts': p.widgetAmounts,
       'hidden': hide,
     });
     _writes = _writes
@@ -823,22 +824,17 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       '100% offline',
       'Encrypted on this device · No bank logins or tracking',
       null,
+      plainIcon: true,
     ),
     title('Currency'),
-    line(Icons.lock_outline, '${l.code}  ·  Permanently locked', '', null),
+    line(
+      Icons.lock_outline,
+      '${l.code}  ·  Permanently locked',
+      '',
+      null,
+      plainIcon: true,
+    ),
     title('Preferences', 19),
-    if (Platform.isAndroid)
-      SwitchListTile(
-        title: const Text('Show savings on widget'),
-        subtitle: const Text(
-          'Show amounts on your home screen when balances are visible.',
-        ),
-        value: fb.preferences.widgetAmounts,
-        onChanged: (v) {
-          preferencesChanged(() => fb.preferences.widgetAmounts = v);
-          syncWidget();
-        },
-      ),
     GlassPanel(
       child: Column(
         children: [
@@ -1013,23 +1009,28 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final ready = l.settings != null;
     final dock = ready && ['Home', 'Menu', 'Savings'].contains(page);
-    final items = !ready
-        ? intro()
-        : switch (page) {
-            'Home' => home(),
-            'Savings' => savings(),
-            'Menu' => menu(),
-            'People' => people(),
-            'Person' => person(),
-            'Bills' => bills(),
-            'Loans' => loans(),
-            'Investments' => investments(),
-            'Accounts' => accounts(),
-            'Account' => account(),
-            'History' => history(),
-            'About' => about(),
-            _ => settings(),
-          };
+    final content = ready && page == 'Savings'
+        ? savings()
+        : ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+            children: !ready
+                ? intro()
+                : switch (page) {
+                    'Home' => home(),
+                    'Menu' => menu(),
+                    'People' => people(),
+                    'Person' => person(),
+                    'Bills' => bills(),
+                    'Loans' => loans(),
+                    'Investments' => investments(),
+                    'Accounts' => accounts(),
+                    'Account' => account(),
+                    'History' => history(),
+                    'About' => about(),
+                    _ => settings(),
+                  },
+          );
     return PopScope(
       canPop: page == 'Home' && (ready || slide == 0),
       onPopInvokedWithResult: (popped, _) {
@@ -1076,27 +1077,25 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                         ),
                       ),
                     Expanded(
-                      child: TweenAnimationBuilder<double>(
-                        key: ValueKey(ready ? page : 'intro-$slide'),
-                        tween: Tween(begin: 0.0, end: 1.0),
-                        duration: fb.duration(
-                          context,
-                          const Duration(milliseconds: 190),
-                        ),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, v, child) => Opacity(
-                          opacity: v,
-                          child: Transform.translate(
-                            offset: Offset(0, 10 * (1 - v)),
-                            child: child,
-                          ),
-                        ),
-                        child: ListView(
-                          controller: scroll,
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
-                          children: items,
-                        ),
-                      ),
+                      child: ready && page == 'Savings'
+                          ? content
+                          : TweenAnimationBuilder<double>(
+                              key: ValueKey(ready ? page : 'intro-$slide'),
+                              tween: Tween(begin: 0.0, end: 1.0),
+                              duration: fb.duration(
+                                context,
+                                const Duration(milliseconds: 190),
+                              ),
+                              curve: Curves.easeOutCubic,
+                              builder: (_, v, child) => Opacity(
+                                opacity: v,
+                                child: Transform.translate(
+                                  offset: Offset(0, 10 * (1 - v)),
+                                  child: child,
+                                ),
+                              ),
+                              child: content,
+                            ),
                     ),
                     if (ready && page == 'Welcome')
                       Padding(
@@ -1108,7 +1107,8 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                       ),
                     if (dock)
                       NomiDock(
-                        motionEnabled: fb.preferences.motionEnabled,
+                        motionEnabled:
+                            page != 'Savings' && fb.preferences.motionEnabled,
                         current: NomiTab.values.byName(page.toLowerCase()),
                         onSelect: (t) {
                           final next = ['Home', 'Savings', 'Menu'][t.index];
