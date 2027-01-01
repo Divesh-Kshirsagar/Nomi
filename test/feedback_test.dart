@@ -62,6 +62,46 @@ void main() {
     expect(sounds, isEmpty);
   });
 
+  test(
+    'Successful cues are distinct and async adapter failures are contained',
+    () async {
+      final sounds = <SoundKind>[];
+      final controller = FeedbackController(
+        preferences: FeedbackPreferences(soundsEnabled: true),
+        onSound: (s) async {
+          sounds.add(s);
+          throw StateError('unavailable');
+        },
+        onHaptic: (_) async {
+          throw StateError('unsupported');
+        },
+      );
+      controller.emit(FeedbackEvent.movementSaved);
+      controller.emit(FeedbackEvent.dayConfirmed);
+      controller.emit(FeedbackEvent.validationError);
+      await Future<void>.delayed(Duration.zero);
+      expect(sounds, [SoundKind.click, SoundKind.ping]);
+    },
+  );
+
+  testWidgets('Reduced motion overrides app preferences', (t) async {
+    final fb = FeedbackController();
+    await t.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Builder(
+          builder: (context) {
+            expect(
+              fb.duration(context, const Duration(milliseconds: 180)),
+              Duration.zero,
+            );
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+  });
+
   testWidgets('UX09: dock ignores repeated active tab and respects prefs', (
     t,
   ) async {

@@ -94,4 +94,14 @@ Implemented per `docs/Nomi-E2E.md` Feedback & Implementation sections:
 | Large History query (`limit 100`) | `1 ms` | `1 ms` | `0 ms` | No |
 | Large People query (`500 rows`) | `0 ms` | `0 ms` | `0 ms` | No |
 
-No regressions were observed in any functional, UI/UX, accessibility, or performance check.
+These results cover automated checks on the host. They do not establish frame timing, accessibility or audio quality on physical devices.
+
+## Follow-up after 82a50ac
+
+All 36 Flutter tests passed, including regression coverage for padded and blank person names, distinct sound cues, playback failures and disabled motion. Static analysis and ledger checks passed. The 10,000-entry fixture took 460 ms to seed on this run. Average write time was 0.09 ms and the first 100 history rows took 1 ms.
+
+### Device checks still needed
+
+1. In Settings, enable Sound effects. Expect a single preview. Save an expense and compare its click with the ping for a savings milestone. Cancel an entry and submit invalid input. Both should stay silent.
+2. Toggle haptics, motion and sound independently. Relaunch and verify the choices persist. Check silent mode on Android and iOS.
+3. With system reduced motion enabled, switch tabs and mark a day. Confirm that the new transitions are skipped and the totals still update. Repeat with motion enabled and inspect frame timing in profile mode.

@@ -221,13 +221,11 @@ extension Features on _State {
             );
           }
           if (k == 'Received' || k == 'Returned') {
-            fb.emit(
-              l.net(who.toLowerCase()) == 0
-                  ? FeedbackEvent.settlementComplete
-                  : FeedbackEvent.partialRepayment,
-            );
+            _savedCue = l.net(who.toLowerCase()) == 0
+                ? FeedbackEvent.settlementComplete
+                : FeedbackEvent.partialRepayment;
           } else {
-            fb.emit(FeedbackEvent.movementSaved);
+            _savedCue = FeedbackEvent.movementSaved;
           }
         } else {
           require(
@@ -246,7 +244,7 @@ extension Features on _State {
             category: v['Category'] ?? '',
             tags: v['Tags (comma separated)'],
           );
-          fb.emit(FeedbackEvent.movementSaved);
+          _savedCue = FeedbackEvent.movementSaved;
         }
       },
     );
@@ -426,10 +424,18 @@ extension Features on _State {
                 children: [
                   title('365-day challenge', 19),
                   title('${l.money(p["saved_units"] * l.factor)} saved', 26),
-                  LinearProgressIndicator(
-                    value: marked.length / 365,
-                    minHeight: 8,
-                    borderRadius: BorderRadius.circular(8),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: marked.length / 365),
+                    duration: fb.duration(
+                      context,
+                      const Duration(milliseconds: 280),
+                    ),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, progress, child) => LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   gap,
                   Text(
@@ -506,7 +512,17 @@ extension Features on _State {
                           seq && !marked.contains(n) && n != free.firstOrNull
                           ? null
                           : () => mark(n),
-                      child: Text('$n'),
+                      child: AnimatedSwitcher(
+                        duration: fb.duration(
+                          context,
+                          const Duration(milliseconds: 180),
+                        ),
+                        transitionBuilder: (child, a) => ScaleTransition(
+                          scale: Tween(begin: 0.72, end: 1.0).animate(a),
+                          child: FadeTransition(opacity: a, child: child),
+                        ),
+                        child: Text('$n', key: ValueKey(marked.contains(n))),
+                      ),
                     ),
                   ),
             ],
@@ -661,7 +677,7 @@ extension Features on _State {
           l.amount(v['Amount'], zero: true),
           v['Log expense'] ? v['Pay from'] : null,
         );
-        fb.emit(FeedbackEvent.billPaid);
+        _savedCue = FeedbackEvent.billPaid;
       },
       action: 'Mark as paid',
       image:
@@ -766,7 +782,7 @@ extension Features on _State {
                         p,
                         interest,
                       ]);
-                      fb.emit(FeedbackEvent.valueUpdated);
+                      _savedCue = FeedbackEvent.valueUpdated;
                     },
                   ),
             value: l.money(i['balance']),
@@ -829,7 +845,7 @@ extension Features on _State {
               v['Date'],
               l.amount(v['Value'], zero: true),
             ]);
-            fb.emit(FeedbackEvent.valueUpdated);
+            _savedCue = FeedbackEvent.valueUpdated;
           },
         ),
         value: l.money(r['value']),

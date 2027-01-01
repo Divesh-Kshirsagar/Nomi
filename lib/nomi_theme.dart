@@ -154,10 +154,12 @@ class NomiDock extends StatelessWidget {
   const NomiDock({
     super.key,
     required this.current,
+    this.motionEnabled = true,
     required this.onSelect,
     this.labels = const ['Home', 'Savings', 'Menu'],
   }) : assert(labels.length == 3);
   final NomiTab current;
+  final bool motionEnabled;
   final ValueChanged<NomiTab> onSelect;
   final List<String> labels;
 
@@ -173,7 +175,7 @@ class NomiDock extends StatelessWidget {
       final active = tab == current;
       final label = labels[tab.index];
       final icon = Icon(glyphs[tab.index]);
-      final reduced = MediaQuery.disableAnimationsOf(context);
+      final reduced = !motionEnabled || MediaQuery.disableAnimationsOf(context);
       return Semantics(
         selected: active,
         child: AnimatedSize(

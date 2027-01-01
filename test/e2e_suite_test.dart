@@ -391,10 +391,12 @@ void main() {
     test('PE01–PE04: case-insensitive merge, partial and full settle', () {
       final l = lentLedger();
       expect(l.net('rohan'), 3400);
-      // Note: UI form() trims input before calling Ledger.person; Ledger.person
-      // itself does not trim whitespace (documented as finding in E2E_REPORT.md).
+      expect(
+        () => l.person('lent', '   ', 600, 'cash', today, '', 'cash'),
+        throwsFormatException,
+      );
       l.atomic(() {
-        l.person('lent', 'rohan', 600, 'cash', today, '', 'cash');
+        l.person('lent', ' rohan ', 600, 'cash', today, '', 'cash');
         l.person('borrowed', 'ROHAN', 1000, 'cash', today, '', 'cash');
       });
       expect(l.q('select * from people').length, 1);

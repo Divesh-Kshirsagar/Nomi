@@ -24,7 +24,20 @@ Future<void> main() async {
     final currencies = Map<String, String>.from(
       jsonDecode(await rootBundle.loadString('assets/currencies.json')),
     );
-    runApp(Nomi(await openLedger(), currencies));
+    final prefs = FeedbackPreferences();
+    try {
+      final values = jsonDecode(await vault.read(key: 'feedback') ?? '{}');
+      prefs.motionEnabled = values['motion'] != false;
+      prefs.hapticsEnabled = values['haptics'] != false;
+      prefs.soundsEnabled = values['sounds'] == true;
+    } catch (_) {}
+    runApp(
+      Nomi(
+        await openLedger(),
+        currencies,
+        feedback: FeedbackController(preferences: prefs),
+      ),
+    );
   } catch (_) {
     runApp(
       const MaterialApp(
@@ -179,12 +192,14 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    fb.silence();
     scroll.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) fb.silence();
     if (state == AppLifecycleState.resumed && l.settings != null) {
       setState(() => l.atomic(l.cycles));
       syncAlerts();
@@ -274,6 +289,23 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     for (final a in l.accounts) a['id']: a['name'],
   };
   // A form field may be a default string, a set of choices or a boolean.
+  Future<void> _writes = Future.value();
+  void preferencesChanged(VoidCallback change) {
+    setState(change);
+    final p = fb.preferences;
+    final data = jsonEncode({
+      'motion': p.motionEnabled,
+      'haptics': p.hapticsEnabled,
+      'sounds': p.soundsEnabled,
+    });
+    _writes = _writes
+        .then((_) => vault.write(key: 'feedback', value: data))
+        .catchError((Object _) {
+          notice('Feedback settings could not be saved.');
+        });
+  }
+
+  FeedbackEvent? _savedCue;
   Future<void> form(
     String heading,
     RecordMap fields,
@@ -375,7 +407,10 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                   ),
                 button(action, () {
                   try {
+                    _savedCue = null;
                     l.atomic(() => submit(values));
+                    if (_savedCue != null) fb.emit(_savedCue!);
+                    _savedCue = null;
                     Navigator.pop(ctx, true);
                   } catch (e) {
                     fb.emit(FeedbackEvent.validationError);
@@ -519,21 +554,30 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       title: const Text('Animations'),
       subtitle: const Text('Subtle transitions when saving or switching tabs'),
       value: fb.preferences.motionEnabled,
-      onChanged: (v) => setState(() => fb.preferences.motionEnabled = v),
+      onChanged: (v) =>
+          preferencesChanged(() => fb.preferences.motionEnabled = v),
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Haptic feedback'),
       subtitle: const Text('Light taps on saved entries and completed actions'),
       value: fb.preferences.hapticsEnabled,
-      onChanged: (v) => setState(() => fb.preferences.hapticsEnabled = v),
+      onChanged: (v) =>
+          preferencesChanged(() => fb.preferences.hapticsEnabled = v),
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Sound effects'),
-      subtitle: const Text('Optional soft click on saved actions'),
+      subtitle: const Text('Soft taps for entries and a chime for savings'),
       value: fb.preferences.soundsEnabled,
-      onChanged: (v) => setState(() => fb.preferences.soundsEnabled = v),
+      onChanged: (v) {
+        preferencesChanged(() => fb.preferences.soundsEnabled = v);
+        if (v) {
+          fb.preview();
+        } else {
+          fb.silence();
+        }
+      },
     ),
     gap,
     title('Google Drive'),
@@ -685,14 +729,31 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                         ],
                       ),
                     Expanded(
-                      child: ListView(
-                        controller: scroll,
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
-                        children: items,
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey(ready ? page : 'intro-$slide'),
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: fb.duration(
+                          context,
+                          const Duration(milliseconds: 190),
+                        ),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, child) => Opacity(
+                          opacity: v,
+                          child: Transform.translate(
+                            offset: Offset(0, 10 * (1 - v)),
+                            child: child,
+                          ),
+                        ),
+                        child: ListView(
+                          controller: scroll,
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+                          children: items,
+                        ),
                       ),
                     ),
                     if (dock)
                       NomiDock(
+                        motionEnabled: fb.preferences.motionEnabled,
                         current: NomiTab.values.byName(page.toLowerCase()),
                         onSelect: (t) {
                           final next = ['Home', 'Savings', 'Menu'][t.index];

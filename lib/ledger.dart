@@ -145,6 +145,7 @@ class Ledger {
     String note,
     String mode,
   ) {
+    name = name.trim();
     require(name.isNotEmpty, 'Enter a name.');
     final id = name.toLowerCase();
     final due = net(id);
