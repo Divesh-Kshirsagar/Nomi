@@ -15,7 +15,8 @@ class SavingsWidget : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.savings_widget)
         if (count >= 0) {
             val percent = (count * 100.0 / 365).roundToInt()
-            views.setTextViewText(R.id.days, "$count / 365 days  ·  $percent%")
+            views.setTextViewText(R.id.percent, "$percent%")
+            views.setContentDescription(R.id.percent, "$percent%, $count of 365 days")
             views.setProgressBar(R.id.progress, 365, count, false)
         }
         val intent = Intent(context, MainActivity::class.java).apply {
