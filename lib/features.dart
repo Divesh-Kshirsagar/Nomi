@@ -20,7 +20,8 @@ extension Features on _State {
           ClipOval(
             child: Image.asset('assets/icon.png', width: 44, height: 44),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
+          Expanded(child: title('Nomi', 26)),
           IconButton(
             tooltip: hide ? 'Show balances' : 'Hide balances',
             onPressed: togglePrivacy,
@@ -29,65 +30,89 @@ extension Features on _State {
           IconButton.filledTonal(
             tooltip: 'Settings',
             onPressed: () => go('Settings'),
-            icon: const Icon(Icons.notifications_none),
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
-      title('Nomi', 30),
-      Text(
-        'Total balance · ${l.code}',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      AnimatedSwitcher(
-        duration: fb.duration(context, const Duration(milliseconds: 160)),
-        child: KeyedSubtree(
-          key: ValueKey('${hide ? "hidden" : total}'),
-          child: title(hide ? '••••' : l.money(total), 36),
+      gap,
+      GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Total balance · ${l.code}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const Icon(Icons.account_balance_wallet_outlined),
+              ],
+            ),
+            AnimatedSwitcher(
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...previous, ?current],
+              ),
+              duration: fb.duration(context, const Duration(milliseconds: 160)),
+              child: KeyedSubtree(
+                key: ValueKey(hide ? 'hidden' : total),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: title(hide ? '••••' : l.money(total), 38),
+                ),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(
+                  'assets/wallet.png',
+                  width: 60,
+                  height: 52,
+                  fit: BoxFit.cover,
+                  cacheWidth: 240,
+                ),
+              ),
+              title: const Text('Cash'),
+              subtitle: Text(hide ? '••••' : l.money(cash['balance'])),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => go('Accounts'),
+            ),
+          ],
         ),
       ),
+      gap,
       FilledButton.icon(
         onPressed: () => entry(),
         icon: const Icon(Icons.add),
         label: const Text('Add entry'),
       ),
       gap,
-      GestureDetector(
-        onTap: () => go('Accounts'),
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xffedc6a2),
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 34),
-                child: photo('wallet'),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: GlassPanel(
-                radius: 40,
-                opaque: Theme.of(context).brightness == Brightness.dark,
-                child: Row(
+      Row(
+        children: [
+          for (final item in [
+            ('Transfer', Icons.swap_horiz),
+            ('People', Icons.people_outline),
+            ('Bills', Icons.receipt_long_outlined),
+          ])
+            Expanded(
+              child: TextButton(
+                onPressed: () =>
+                    item.$1 == 'Transfer' ? entry('Transfer') : go(item.$1),
+                child: Column(
                   children: [
-                    const Text('Cash'),
-                    Expanded(
-                      child: Text(
-                        hide ? '••••' : l.money(cash['balance']),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right),
+                    badge(item.$2),
+                    const SizedBox(height: 6),
+                    Text(item.$1, textAlign: TextAlign.center),
                   ],
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
       gap,
       if (due != null)
@@ -110,18 +135,74 @@ extension Features on _State {
     ];
   }
 
-  List<Widget> menu() => [
-    for (final item in [
-      ('Accounts', Icons.account_balance_wallet_outlined),
-      ('People', Icons.people_outline),
-      ('Bills', Icons.receipt_long_outlined),
-      ('Loans', Icons.account_balance_outlined),
-      ('Investments', Icons.trending_up),
-      ('History', Icons.history),
-      ('Settings', Icons.settings_outlined),
-    ])
-      line(item.$2, item.$1, '', () => go(item.$1)),
-  ];
+  List<Widget> menu() {
+    const destinations = [
+      ('Accounts', Icons.account_balance_wallet_outlined, 'Cash & banks'),
+      ('History', Icons.history, 'All activity'),
+      ('People', Icons.people_outline, 'Lent & borrowed'),
+      ('Bills', Icons.receipt_long_outlined, 'Upcoming dues'),
+      ('Loans', Icons.account_balance_outlined, 'Repayments'),
+      ('Investments', Icons.trending_up, 'Holdings & value'),
+    ];
+    return [
+      LayoutBuilder(
+        builder: (ctx, box) {
+          final columns =
+              box.maxWidth >= MediaQuery.textScalerOf(ctx).scale(320) ? 2 : 1;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final item in destinations)
+                SizedBox(
+                  width: (box.maxWidth - 12 * (columns - 1)) / columns,
+                  child: Material(
+                    color: Theme.of(ctx).colorScheme.surface.withAlpha(145),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                      side: const BorderSide(color: Colors.white54),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => go(item.$1),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                badge(item.$2),
+                                const Icon(Icons.north_east, size: 17),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            title(item.$1, 17),
+                            Text(
+                              item.$3,
+                              style: Theme.of(ctx).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+      gap,
+      line(
+        Icons.settings_outlined,
+        'Settings',
+        'Reminders, feedback & backup',
+        () => go('Settings'),
+      ),
+    ];
+  }
+
   List<Widget> history({int? limit, String? who, String? wallet}) {
     final rows = l.q(
       """select t.*,p.action,p.person,(select group_concat(tag,', ') from tagged where tx=t.id) labels from transactions t left join person_entries p on t.id=p.tx
@@ -130,27 +211,21 @@ extension Features on _State {
     );
     final names = wallets;
     return [
-      if (rows.isEmpty) const Text('Your entries will appear here.'),
+      if (rows.isEmpty)
+        line(
+          Icons.history,
+          'Your entries will appear here.',
+          '',
+          null,
+          plainIcon: true,
+        ),
       for (final r in rows)
         line(
           r['src'] == null ? Icons.south_west : Icons.north_east,
           r['category'] ?? r['action'] ?? r['kind'],
           '${r["day"]} · ${r["person"] ?? names[r["src"] ?? r["dst"]]}',
-          () async {
-            await ask(
-              r['kind'],
-              [
-                r['day'],
-                if (r['src'] != null) 'From ${names[r["src"]]}',
-                if (r['dst'] != null) 'To ${names[r["dst"]]}',
-                l.money(r['amount']),
-                r['mode'],
-                r['labels'],
-                r['note'],
-              ].whereType<String>().join('\n'),
-              'Close',
-            );
-          },
+          () => activityDetails(r, names),
+          plainIcon: true,
           value:
               '${r["src"] == null
                   ? "+"
@@ -159,6 +234,93 @@ extension Features on _State {
                   : "↔ "}${l.money(r["amount"])}',
         ),
     ];
+  }
+
+  Future<void> activityDetails(RecordMap row, Map<String, String> names) async {
+    final fields = <String, String?>{
+      'Date': row['day'],
+      'Type': row['kind'],
+      'Person': row['person'],
+      'From': names[row['src']],
+      'To': names[row['dst']],
+      'Payment': row['mode'],
+      'Tags': row['labels'],
+      'Note': row['note'],
+    };
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: title(
+                      row['category'] ?? row['action'] ?? row['kind'],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: title(l.money(row['amount']), 32),
+              ),
+              gap,
+              GlassPanel(
+                child: Column(
+                  children: [
+                    for (final field in fields.entries)
+                      if (field.value?.trim().isNotEmpty == true)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  field.key,
+                                  style: TextStyle(
+                                    color: Theme.of(ctx)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  field.value!,
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> entry([String? kind, String name = '', int? due]) async {
@@ -170,8 +332,7 @@ extension Features on _State {
         );
     if (k == null) return;
     if (k == 'Transfer' && wallets.length < 2) {
-      go('Accounts');
-      notice('Add another account first.');
+      notice('Add a second account in Menu → Accounts to transfer money.');
       return;
     }
     final personal = ['Lent', 'Borrowed', 'Received', 'Returned'].contains(k);
@@ -251,6 +412,11 @@ extension Features on _State {
   }
 
   List<Widget> accounts() => [
+    summary(
+      Icons.account_balance_wallet_outlined,
+      'Across all accounts',
+      l.money(l.accounts.fold<int>(0, (v, r) => v + (r['balance'] as int))),
+    ),
     button(
       'Add account',
       () => form(
@@ -289,7 +455,7 @@ extension Features on _State {
     final balance = a['balance'] as int;
     final reserved = (a['reserved'] as int) * l.factor;
     return [
-      title(l.money(balance), 32),
+      summary(Icons.account_balance_outlined, 'Balance', l.money(balance)),
       Text(
         'Reserved ${l.money(reserved)} · Available ${l.money(balance - reserved)}',
       ),
@@ -318,6 +484,14 @@ extension Features on _State {
       'select name,id,owed_to_me n from people join net on id=person order by abs(n) desc',
     );
     return [
+      if (rows.isNotEmpty)
+        summary(
+          Icons.people_outline,
+          'Owed to you',
+          l.money(rows.fold<int>(0, (v, r) => v + max(0, r['n'] as int))),
+          detail:
+              'You owe ${l.money(rows.fold<int>(0, (v, r) => v + max(0, -(r["n"] as int))))}',
+        ),
       Row(
         children: [
           Expanded(child: button('Lent', () => entry('Lent'))),
@@ -353,7 +527,9 @@ extension Features on _State {
     final n = l.net(id);
     final action = n > 0 ? 'Received' : 'Returned';
     return [
-      title(
+      summary(
+        Icons.person_outline,
+        'Balance',
         n == 0
             ? 'Settled'
             : '${n > 0 ? "Owes you" : "You owe"} ${l.money(n.abs())}',
@@ -404,6 +580,7 @@ extension Features on _State {
         );
       }
       refresh();
+      syncWidget();
     }
 
     return [
@@ -416,13 +593,23 @@ extension Features on _State {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            photo('save'),
+            AspectRatio(aspectRatio: 1672 / 941, child: photo('save')),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  title('365-day challenge', 19),
+                  Row(
+                    children: [
+                      Expanded(child: title('365-day challenge', 19)),
+                      if (Platform.isAndroid)
+                        IconButton(
+                          tooltip: 'Add savings widget',
+                          onPressed: pinWidget,
+                          icon: const Icon(Icons.widgets_outlined),
+                        ),
+                    ],
+                  ),
                   title('${l.money(p["saved_units"] * l.factor)} saved', 26),
                   TweenAnimationBuilder<double>(
                     tween: Tween(end: marked.length / 365),
@@ -441,6 +628,7 @@ extension Features on _State {
                   Text(
                     '${marked.length} of 365 days   ·   ${(marked.length * 100 / 365).round()}%   ·   ${l.streak} day streak',
                   ),
+                  const SizedBox(height: 8),
                   Text('${l.money(p["remaining_units"] * l.factor)} remaining'),
                 ],
               ),
@@ -495,7 +683,8 @@ extension Features on _State {
                     label: 'Day $n, ${l.money(n * l.factor)}',
                     child: TextButton(
                       style: TextButton.styleFrom(
-                        shape: CircleBorder(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(17),
                           side: BorderSide(color: Colors.white54),
                         ),
                         fixedSize: const Size.square(52),
@@ -576,6 +765,20 @@ extension Features on _State {
       'select b.*,c.id cycle,c.due,c.actual,c.paid_at from bills b join cycles c on b.id=c.bill order by paid_at is not null,case when paid_at is null then due end,paid_at desc',
     );
     return [
+      if (rows.any((r) => r['paid_at'] == null))
+        summary(
+          Icons.receipt_long_outlined,
+          'Pending · estimated total',
+          l.money(
+            rows
+                .where((r) => r['paid_at'] == null)
+                .fold<int>(
+                  0,
+                  (v, r) => v + ((r['actual'] as int?) ?? estimate(r)),
+                ),
+          ),
+          detail: 'Next due ${rows.first["due"]}',
+        ),
       button('Add bill', addBill),
       gap,
       if (rows.every((r) => r['paid_at'] != null)) ...[
@@ -697,6 +900,11 @@ extension Features on _State {
       'select d.*,d.principal-coalesce(sum(r.principal),0) remaining from debts d left join installments i on d.id=i.debt left join repayments r on r.installment=i.id group by d.id',
     );
     return [
+      summary(
+        Icons.account_balance_outlined,
+        'Outstanding principal',
+        l.money(rows.fold<int>(0, (v, r) => v + (r['remaining'] as int))),
+      ),
       button(
         'Add loan',
         () => form(
@@ -798,57 +1006,67 @@ extension Features on _State {
     ];
   }
 
-  List<Widget> investments() => [
-    button(
-      'Add investment',
-      () => form(
-        'Manual holding',
-        {
-          'Name': '',
-          'Type': options(
-            'Mutual fund|Stock|Fixed deposit|Bond|Gold / commodity',
-          ),
-          'Cost': '',
-          'Value': '',
-        },
-        (v) {
-          require(v['Name'] != '', 'Enter a name.');
-          final id = keyId();
-          l.run('insert into holdings values(?,?,?,?)', [
-            id,
-            v['Name'],
-            v['Type'],
-            l.amount(v['Cost']),
-          ]);
-          l.run('insert into valuations values(?,?,?)', [
-            id,
-            today,
-            l.amount(v['Value'], zero: true),
-          ]);
-        },
-      ),
-    ),
-    gap,
-    for (final r in l.q(
+  List<Widget> investments() {
+    final rows = l.q(
       'select h.*,v.value,v.as_of from holdings h join valuations v on h.id=v.holding where v.as_of=(select max(as_of) from valuations where holding=h.id)',
-    ))
-      line(
+    );
+    return [
+      summary(
         Icons.trending_up,
-        r['name'],
-        '${r["kind"]} · ${r["as_of"]}\nCost ${l.money(r["invested"])}\nChange ${l.money(r["value"] - r["invested"])}',
+        'Portfolio value',
+        l.money(rows.fold<int>(0, (v, r) => v + (r['value'] as int))),
+        detail:
+            'Invested ${l.money(rows.fold<int>(0, (v, r) => v + (r["invested"] as int)))}',
+      ),
+      button(
+        'Add investment',
         () => form(
-          'Update valuation',
-          {'Value': l.input(r['value']), 'Date': today},
+          'Manual holding',
+          {
+            'Name': '',
+            'Type': options(
+              'Mutual fund|Stock|Fixed deposit|Bond|Gold / commodity',
+            ),
+            'Cost': '',
+            'Value': '',
+          },
           (v) {
-            l.run('insert or replace into valuations values(?,?,?)', [
-              r['id'],
-              v['Date'],
+            require(v['Name'] != '', 'Enter a name.');
+            final id = keyId();
+            l.run('insert into holdings values(?,?,?,?)', [
+              id,
+              v['Name'],
+              v['Type'],
+              l.amount(v['Cost']),
+            ]);
+            l.run('insert into valuations values(?,?,?)', [
+              id,
+              today,
               l.amount(v['Value'], zero: true),
             ]);
-            _savedCue = FeedbackEvent.valueUpdated;
           },
         ),
-        value: l.money(r['value']),
       ),
-  ];
+      gap,
+      for (final r in rows)
+        line(
+          Icons.trending_up,
+          r['name'],
+          '${r["kind"]} · ${r["as_of"]}\nCost ${l.money(r["invested"])}\nChange ${l.money(r["value"] - r["invested"])}',
+          () => form(
+            'Update valuation',
+            {'Value': l.input(r['value']), 'Date': today},
+            (v) {
+              l.run('insert or replace into valuations values(?,?,?)', [
+                r['id'],
+                v['Date'],
+                l.amount(v['Value'], zero: true),
+              ]);
+              _savedCue = FeedbackEvent.valueUpdated;
+            },
+          ),
+          value: l.money(r['value']),
+        ),
+    ];
+  }
 }

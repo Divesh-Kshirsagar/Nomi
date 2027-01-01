@@ -25,6 +25,25 @@ ThemeData nomiTheme(Brightness brightness) {
     fontFamily: 'Inter',
   );
   return base.copyWith(
+    listTileTheme: ListTileThemeData(
+      minVerticalPadding: 12,
+      titleTextStyle: TextStyle(
+        fontFamily: 'Inter',
+        color: ink,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+      subtitleTextStyle: TextStyle(
+        color: scheme.onSurfaceVariant,
+        fontSize: 13,
+        height: 1.45,
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: ink.withAlpha(32)),
+    dialogTheme: DialogThemeData(
+      backgroundColor: dark ? surface : const Color(0xfff4f1ff),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: dark ? surface : const Color(0xffeeecf9),
       shape: const RoundedRectangleBorder(
@@ -33,10 +52,15 @@ ThemeData nomiTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
-      fillColor: Colors.white.withAlpha(dark ? 16 : 94),
+      fillColor: Colors.white.withAlpha(dark ? 16 : 165),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(20),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+      ),
       enabledBorder: OutlineInputBorder(
         borderSide: const BorderSide(color: Colors.white70),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -90,10 +114,10 @@ class AmbientCanvas extends StatelessWidget {
       child: SizedBox.expand(
         child: glow(
           Alignment.topLeft,
-          dark ? const Color(0xff423d86) : const Color(0xffe1def6),
+          dark ? const Color(0xff423d86) : const Color(0xfff3efff),
           glow(
             Alignment.bottomRight,
-            dark ? const Color(0xff653747) : const Color(0xffd9cde6),
+            dark ? const Color(0xff653747) : const Color(0xffffdfd1),
             Material(type: MaterialType.transparency, child: child),
           ),
         ),
@@ -129,8 +153,8 @@ class GlassPanel extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            scheme.surface.withAlpha(solid ? 255 : 125),
-            scheme.surface.withAlpha(solid ? 255 : 72),
+            scheme.surface.withAlpha(solid ? 255 : 185),
+            scheme.surface.withAlpha(solid ? 255 : 93),
           ],
         ),
       ),
@@ -171,47 +195,131 @@ class NomiDock extends StatelessWidget {
       Icons.grid_view_rounded,
       Icons.menu_rounded,
     ];
-    Widget item(NomiTab tab) {
-      final active = tab == current;
-      final label = labels[tab.index];
-      final icon = Icon(glyphs[tab.index]);
-      final reduced = !motionEnabled || MediaQuery.disableAnimationsOf(context);
-      return Semantics(
-        selected: active,
-        child: AnimatedSize(
-          duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          child: active
-              ? FilledButton.icon(
-                  onPressed: () => onSelect(tab),
-                  icon: icon,
-                  label: Text(label),
-                )
-              : IconButton.filled(
-                  tooltip: label,
-                  onPressed: () => onSelect(tab),
-                  icon: icon,
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.surface,
-                    foregroundColor: scheme.onSurface,
-                    minimumSize: const Size.square(52),
-                  ),
-                ),
-        ),
-      );
-    }
-
+    final reduced = !motionEnabled || MediaQuery.disableAnimationsOf(context);
+    // Two coordinates encode the first two expansion weights. The third
+    // always receives the remainder, even when a transition is interrupted.
+    final target = Offset(
+      current == NomiTab.home ? 1 : 0,
+      current == NomiTab.savings ? 1 : 0,
+    );
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.all(12),
       child: Center(
         heightFactor: 1,
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 8,
-          children: NomiTab.values.map(item).toList(),
+        child: Container(
+          width: 278,
+          padding: const EdgeInsets.all(6),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: scheme.surface.withAlpha(110),
+            borderRadius: BorderRadius.circular(34),
+            border: Border.all(color: Colors.white54),
+          ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final extra = (box.maxWidth - 172).clamp(0.0, 100.0);
+              return TweenAnimationBuilder<Offset>(
+                tween: Tween(end: target),
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 240),
+                curve: Curves.easeInOutCubic,
+                builder: (context, v, _) {
+                  Widget item(NomiTab tab, double weight) {
+                    final selected = tab == current;
+                    final label = labels[tab.index];
+                    final color = Color.lerp(
+                      scheme.onSurface,
+                      scheme.onPrimary,
+                      weight,
+                    )!;
+                    return Semantics(
+                      selected: selected,
+                      button: true,
+                      label: label,
+                      excludeSemantics: true,
+                      onTap: () => onSelect(tab),
+                      child: Tooltip(
+                        message: label,
+                        child: Material(
+                          shape: const StadiumBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          animationDuration: Duration.zero,
+                          color: Color.lerp(
+                            scheme.surface,
+                            scheme.primary,
+                            weight,
+                          ),
+                          child: InkWell(
+                            onTap: () => onSelect(tab),
+                            child: SizedBox(
+                              height: 52,
+                              width: 52 + extra * weight,
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 52,
+                                    child: Icon(
+                                      glyphs[tab.index],
+                                      color: color,
+                                    ),
+                                  ),
+                                  if (weight > 0)
+                                    Expanded(
+                                      child: Opacity(
+                                        opacity: weight,
+                                        child: ClipRect(
+                                          child: OverflowBox(
+                                            alignment: Alignment.centerLeft,
+                                            minWidth: extra,
+                                            maxWidth: extra,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 14,
+                                              ),
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  label,
+                                                  style: TextStyle(
+                                                    color: color,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        item(NomiTab.home, v.dx),
+                        const SizedBox(width: 8),
+                        item(NomiTab.savings, v.dy),
+                        const SizedBox(width: 8),
+                        item(NomiTab.menu, (1 - v.dx - v.dy).clamp(0.0, 1.0)),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );

@@ -43,11 +43,29 @@ void main() {
     await tap('Lock USD & finish');
     await tap('Continue to Nomi');
     await tap('Add entry');
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(CircleAvatar),
+      ),
+      findsNothing,
+    );
     await tap('Lent');
     await t.enterText(find.byType(TextFormField).first, '34');
     await t.enterText(find.byType(TextFormField).at(1), 'Rohan');
     await tap('Save');
     expect(l.net('rohan'), 3400);
+    await tap('lent');
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Person'), findsOneWidget);
+    await t.tap(find.byTooltip('Close'));
+    await t.pumpAndSettle();
+    expect(l.net('rohan'), 3400);
+    await tap('Transfer');
+    expect(find.text('Add entry'), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.grid_view_rounded));
     await t.pumpAndSettle();
     await tap('1');
@@ -94,5 +112,32 @@ void main() {
       await t.tap(find.byIcon(Icons.chevron_left).first);
       await t.pumpAndSettle();
     }
+  });
+
+  testWidgets('Compact phone shortcuts return to the originating tab', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final l = fresh()..start('USD', 'UTC');
+    await t.pumpWidget(Nomi(l, {'USD': 'US dollar'}));
+    await t.pumpAndSettle();
+    for (final label in ['Bills', 'People']) {
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('Add entry'), findsOneWidget);
+    }
+    await t.tap(find.byTooltip('Menu'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Accounts'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 }

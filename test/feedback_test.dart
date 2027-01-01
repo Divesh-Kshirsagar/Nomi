@@ -5,9 +5,58 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nomi/feedback.dart';
 import 'package:nomi/ledger.dart';
 import 'package:nomi/main.dart';
+import 'package:nomi/nomi_theme.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  testWidgets('Dock keeps a constant span during interrupted transitions', (
+    t,
+  ) async {
+    final selection = ValueNotifier(NomiTab.home);
+    addTearDown(selection.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 280,
+              child: ValueListenableBuilder(
+                valueListenable: selection,
+                builder: (_, tab, child) => NomiDock(
+                  current: tab,
+                  onSelect: (next) => selection.value = next,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tabs = find.descendant(
+      of: find.byType(NomiDock),
+      matching: find.byType(InkWell),
+    );
+    final start = t.getTopLeft(tabs.first);
+    final end = t.getBottomRight(tabs.last);
+    for (final next in [
+      NomiTab.menu,
+      NomiTab.savings,
+      NomiTab.home,
+      NomiTab.menu,
+    ]) {
+      selection.value = next;
+      await t.pump();
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect((t.getTopLeft(tabs.first) - start).distance, lessThan(.1));
+        expect((t.getBottomRight(tabs.last) - end).distance, lessThan(.1));
+        expect(t.takeException(), isNull);
+      }
+    }
+    await t.pumpAndSettle();
+    expect(find.text('Menu'), findsOneWidget);
+  });
+
   test('FeedbackController defaults: sounds off, motion and haptics on', () {
     final fb = FeedbackController();
     expect(fb.preferences.motionEnabled, isTrue);

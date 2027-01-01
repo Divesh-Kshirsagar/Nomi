@@ -106,60 +106,132 @@ Widget photo(String name) => ClipRRect(
     excludeFromSemantics: true,
   ),
 );
-Widget illustration(int index) => Center(
-  child: SizedBox(
-    width: 240,
-    height: 160,
-    child: ClipRect(
-      child: OverflowBox(
-        maxHeight: 480,
-        maxWidth: 480,
-        alignment: Alignment(
-          index.isEven ? -1 : 1,
-          (index ~/ 2 - 1).toDouble(),
+Widget illustration(int index) {
+  if (index != 2 && index != 3) {
+    return Center(
+      child: SizedBox.square(
+        dimension: 160,
+        child: ClipRect(
+          child: OverflowBox(
+            maxWidth: 320,
+            maxHeight: 320,
+            alignment: Alignment(index.isEven ? -1 : 1, index < 2 ? -1 : 1),
+            child: Image.asset(
+              'assets/milestones.png',
+              width: 320,
+              height: 320,
+              excludeFromSemantics: true,
+            ),
+          ),
         ),
-        child: Image.asset('assets/illustrations.png', width: 480, height: 480),
+      ),
+    );
+  }
+  return Center(
+    child: SizedBox(
+      width: 240,
+      height: 160,
+      child: ClipRect(
+        child: OverflowBox(
+          maxHeight: 480,
+          maxWidth: 480,
+          alignment: Alignment(
+            index.isEven ? -1 : 1,
+            (index ~/ 2 - 1).toDouble(),
+          ),
+          child: Image.asset(
+            'assets/illustrations.png',
+            width: 480,
+            height: 480,
+          ),
+        ),
       ),
     ),
-  ),
-);
+  );
+}
+
+Widget badge(IconData icon) {
+  final warm = [
+    Icons.receipt_long_outlined,
+    Icons.account_balance_wallet_outlined,
+    Icons.north_east,
+    Icons.event,
+  ].contains(icon);
+  return CircleAvatar(
+    radius: 21,
+    backgroundColor: warm ? const Color(0xffffdfca) : const Color(0xffdfd9ff),
+    foregroundColor: const Color(0xff302844),
+    child: Icon(icon, size: 21),
+  );
+}
+
+Widget summary(IconData icon, String label, String amount, {String? detail}) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                badge(icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            FittedBox(fit: BoxFit.scaleDown, child: title(amount, 30)),
+            if (detail != null) Text(detail),
+          ],
+        ),
+      ),
+    );
+
 Widget line(
   IconData icon,
   String label,
   String detail,
   VoidCallback? tap, {
   String? value,
+  bool plainIcon = false,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 9),
-  child: Material(
-    color: Colors.white.withAlpha(65),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(30),
-      side: BorderSide(color: Colors.white.withAlpha(150)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      leading: Icon(icon),
-      title: Text(label),
-      subtitle: detail.isEmpty ? null : Text(detail),
-      trailing: value != null
-          ? ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 118),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+  child: Builder(
+    builder: (ctx) => Material(
+      color: Theme.of(ctx).colorScheme.surface
+          .withAlpha(MediaQuery.highContrastOf(ctx) ? 255 : 140),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(30),
+        side: BorderSide(color: Colors.white.withAlpha(150)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: plainIcon ? Icon(icon, size: 22) : badge(icon),
+        title: Text(label),
+        subtitle: detail.isEmpty ? null : Text(detail),
+        trailing: value != null
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 118),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-            )
-          : tap == null
-          ? null
-          : const Icon(Icons.chevron_right),
-      onTap: tap,
+              )
+            : tap == null
+            ? null
+            : const Icon(Icons.chevron_right),
+        onTap: tap,
+      ),
     ),
   ),
 );
@@ -179,9 +251,39 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (l.settings != null) {
+      syncWidget();
       firstPermissionCheck();
       readLast();
     }
+  }
+
+  static const widgetChannel = MethodChannel('nomi/savings');
+  Future<void> syncWidget() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await widgetChannel.invokeMethod<void>(
+        'sync',
+        l.q('select count(*) n from marks').first['n'],
+      );
+    } on PlatformException {
+      // A launcher failure must never interrupt the ledger.
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> pinWidget() async {
+    await syncWidget();
+    if (!mounted) return;
+    try {
+      if (await widgetChannel.invokeMethod<bool>('pin') == true) return;
+    } on PlatformException {
+      // Some launchers only allow adding widgets manually.
+    } on MissingPluginException {}
+    if (mounted)
+      notice(
+        'Long-press your home screen, open Widgets and choose Nomi Savings.',
+      );
   }
 
   Future<void> readLast() async {
@@ -236,20 +338,40 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     if (mounted)
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(message)));
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            showCloseIcon: true,
+            content: Row(
+              children: [
+                const Icon(Icons.info_outline),
+                const SizedBox(width: 12),
+                Expanded(child: Text(message)),
+              ],
+            ),
+          ),
+        );
   }
 
+  String sectionOrigin = 'Menu';
   void go(String s) {
+    if (page == 'Home' || page == 'Menu') sectionOrigin = page;
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() => page = s);
-    if (s == 'Welcome') firstPermissionCheck();
+    if (s == 'Welcome') {
+      syncWidget();
+      firstPermissionCheck();
+    }
   }
 
   void back() => go(switch (page) {
     'Person' => 'People',
     'Account' => 'Accounts',
     'Home' || 'Savings' || 'Menu' || 'Welcome' => 'Home',
-    _ => 'Menu',
+    _ => sectionOrigin,
   });
   Future<bool> ask(String heading, String body, String yes) async =>
       await showDialog<bool>(
@@ -278,9 +400,18 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
           children: [
             title(heading),
             for (final e in choices.entries)
-              ListTile(
-                title: Text(e.value),
-                onTap: () => Navigator.pop(ctx, e.key),
+              line(
+                switch (e.value) {
+                  'Expense' => Icons.north_east,
+                  'Income' => Icons.south_west,
+                  'Transfer' => Icons.swap_horiz,
+                  'Lent' || 'Borrowed' => Icons.people_outline,
+                  _ => Icons.radio_button_unchecked,
+                },
+                e.value,
+                '',
+                () => Navigator.pop(ctx, e.key),
+                plainIcon: heading == "Add entry",
               ),
           ],
         ),
@@ -401,9 +532,35 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                 gap,
                 for (final e in fields.entries) ...[field(e.key, e.value), gap],
                 if (error != null)
-                  Text(
-                    error!,
-                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: Theme.of(ctx).colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              error!,
+                              style: TextStyle(
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 button(action, () {
                   try {
@@ -540,55 +697,76 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
 
   List<Widget> settings() => [
     title('Currency'),
-    Text('${l.code}  ·  Permanently locked'),
+    line(Icons.lock_outline, '${l.code}  ·  Permanently locked', '', null),
+    title('Preferences', 19),
+    GlassPanel(
+      child: Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Local reminders'),
+            subtitle: const Text(
+              'Daily savings at 7 pm and upcoming dues at 9 am',
+            ),
+            value: l.settings!['reminders'] == 1,
+            onChanged: toggle,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Animations'),
+            subtitle: const Text(
+              'Subtle transitions when saving or switching tabs',
+            ),
+            value: fb.preferences.motionEnabled,
+            onChanged: (v) =>
+                preferencesChanged(() => fb.preferences.motionEnabled = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Haptic feedback'),
+            subtitle: const Text(
+              'Light taps on saved entries and completed actions',
+            ),
+            value: fb.preferences.hapticsEnabled,
+            onChanged: (v) =>
+                preferencesChanged(() => fb.preferences.hapticsEnabled = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Sound effects'),
+            subtitle: const Text(
+              'Soft taps for entries and a chime for savings',
+            ),
+            value: fb.preferences.soundsEnabled,
+            onChanged: (v) {
+              preferencesChanged(() => fb.preferences.soundsEnabled = v);
+              if (v) {
+                fb.preview();
+              } else {
+                fb.silence();
+              }
+            },
+          ),
+        ],
+      ),
+    ),
     gap,
-    SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Local reminders'),
-      subtitle: const Text('Daily savings at 7 pm and upcoming dues at 9 am'),
-      value: l.settings!['reminders'] == 1,
-      onChanged: toggle,
-    ),
-    SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Animations'),
-      subtitle: const Text('Subtle transitions when saving or switching tabs'),
-      value: fb.preferences.motionEnabled,
-      onChanged: (v) =>
-          preferencesChanged(() => fb.preferences.motionEnabled = v),
-    ),
-    SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Haptic feedback'),
-      subtitle: const Text('Light taps on saved entries and completed actions'),
-      value: fb.preferences.hapticsEnabled,
-      onChanged: (v) =>
-          preferencesChanged(() => fb.preferences.hapticsEnabled = v),
-    ),
-    SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Sound effects'),
-      subtitle: const Text('Soft taps for entries and a chime for savings'),
-      value: fb.preferences.soundsEnabled,
-      onChanged: (v) {
-        preferencesChanged(() => fb.preferences.soundsEnabled = v);
-        if (v) {
-          fb.preview();
-        } else {
-          fb.silence();
-        }
-      },
+    GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title('Google Drive'),
+          const Text(
+            'Optional encrypted snapshots. Restore on a new device before setting a currency.',
+          ),
+          if (last.isNotEmpty) Text('Last verified $last'),
+          gap,
+          button('Back up now', () => cloud(false)),
+        ],
+      ),
     ),
     gap,
-    title('Google Drive'),
-    const Text(
-      'Optional encrypted snapshots. Restore on a new device before setting a currency.',
-    ),
-    if (last.isNotEmpty) Text('Last verified $last'),
-    gap,
-    button('Back up now', () => cloud(false)),
-    gap,
-    button(page == 'Welcome' ? 'Continue to Nomi' : 'Done', () => go('Home')),
+    if (page != 'Welcome') button('Done', () => go('Home')),
   ];
   List<Widget> intro() {
     const slides = [
@@ -611,11 +789,32 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     ];
     if (slide < 4)
       return [
-        title('Nomi', 32),
+        Row(
+          children: [
+            Expanded(child: title('Nomi', 30)),
+            Text('${slide + 1} / 4'),
+          ],
+        ),
+        Row(
+          children: [
+            for (int i = 0; i < 4; i++)
+              Expanded(
+                child: Container(
+                  height: 5,
+                  margin: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    color: i <= slide
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.white54,
+                  ),
+                ),
+              ),
+          ],
+        ),
         gap,
-        illustration(slide),
+        GlassPanel(child: illustration(slide)),
         gap,
-        Text('${slide + 1} / 4'),
         title(slides[slide].$1, 30),
         Text(slides[slide].$2, style: const TextStyle(fontSize: 17)),
         gap,
@@ -634,8 +833,10 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       ];
     return [
       title('Choose your currency', 27),
-      const Text(
-        'Permanent after setup. All accounts, balances and savings use this currency. You cannot change it in Settings.',
+      GlassPanel(
+        child: const Text(
+          'Permanent after setup. All accounts, balances and savings use this currency. You cannot change it in Settings.',
+        ),
       ),
       gap,
       TextField(
@@ -708,25 +909,29 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                   children: [
                     if (busy) const LinearProgressIndicator(),
                     if (ready && page != 'Home')
-                      Row(
-                        children: [
-                          IconButton.filledTonal(
-                            onPressed: back,
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          Expanded(
-                            child: Center(
-                              child: title(
-                                page == 'Person'
-                                    ? personId
-                                    : page == 'Account'
-                                    ? wallets[accountId]!
-                                    : page,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 20, 0),
+                        child: Row(
+                          children: [
+                            IconButton.filledTonal(
+                              tooltip: 'Back',
+                              onPressed: back,
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                            Expanded(
+                              child: Center(
+                                child: title(
+                                  page == 'Person'
+                                      ? personId
+                                      : page == 'Account'
+                                      ? wallets[accountId]!
+                                      : page,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 48),
-                        ],
+                            const SizedBox(width: 48),
+                          ],
+                        ),
                       ),
                     Expanded(
                       child: TweenAnimationBuilder<double>(
@@ -751,6 +956,14 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                    if (ready && page == 'Welcome')
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: button('Continue to Nomi', () => go('Home')),
+                        ),
+                      ),
                     if (dock)
                       NomiDock(
                         motionEnabled: fb.preferences.motionEnabled,
