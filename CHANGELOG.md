@@ -4,6 +4,11 @@ This project follows Keep a Changelog and semantic versioning.
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-02
+
+### Changed
+- About places its profile, feedback, and share icons below the privacy and license entries.
+
 ## [1.1.0] - 2027-01-02
 
 ### Added
