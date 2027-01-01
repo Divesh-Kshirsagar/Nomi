@@ -1,0 +1,629 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart' show NumberFormat, Intl;
+
+import 'ledger.dart';
+import 'services.dart';
+import 'nomi_theme.dart';
+part 'features.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final locale = WidgetsBinding.instance.platformDispatcher.locale;
+  Intl.defaultLocale = NumberFormat.localeExists(locale.toString())
+      ? locale.toString()
+      : NumberFormat.localeExists(locale.languageCode)
+      ? locale.languageCode
+      : 'en_US';
+  try {
+    final currencies = Map<String, String>.from(
+      jsonDecode(await rootBundle.loadString('assets/currencies.json')),
+    );
+    runApp(Nomi(await openLedger(), currencies));
+  } catch (_) {
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'Nomi could not unlock your ledger. Unlock the device and reopen the app. Your data has not been reset.',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Nomi extends StatelessWidget {
+  final Ledger ledger;
+  final Map<String, String> currencies;
+  const Nomi(this.ledger, this.currencies, {super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'Nomi',
+    theme: nomiTheme(Brightness.light),
+    darkTheme: nomiTheme(Brightness.dark),
+    home: _Shell(ledger, currencies),
+  );
+}
+
+class _Shell extends StatefulWidget {
+  final Ledger ledger;
+  final Map<String, String> currencies;
+  const _Shell(this.ledger, this.currencies);
+  @override
+  State<_Shell> createState() => _State();
+}
+
+const gap = SizedBox(height: 16);
+Widget title(String s, [double size = 22]) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 8),
+  child: Text(
+    s,
+    style: TextStyle(
+      fontFamily: 'Manrope',
+      fontSize: size,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -.55,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
+  ),
+);
+Widget button(String text, VoidCallback action) =>
+    FilledButton(onPressed: action, child: Text(text));
+Widget photo(String name) => ClipRRect(
+  borderRadius: BorderRadius.circular(28),
+  child: Image.asset(
+    'assets/$name.png',
+    width: double.infinity,
+    fit: BoxFit.cover,
+    cacheWidth: 960,
+    excludeFromSemantics: true,
+  ),
+);
+Widget illustration(int index) => Center(
+  child: SizedBox(
+    width: 240,
+    height: 160,
+    child: ClipRect(
+      child: OverflowBox(
+        maxHeight: 480,
+        maxWidth: 480,
+        alignment: Alignment(
+          index.isEven ? -1 : 1,
+          (index ~/ 2 - 1).toDouble(),
+        ),
+        child: Image.asset('assets/illustrations.png', width: 480, height: 480),
+      ),
+    ),
+  ),
+);
+Widget line(
+  IconData icon,
+  String label,
+  String detail,
+  VoidCallback? tap, {
+  String? value,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 9),
+  child: Material(
+    color: Colors.white.withAlpha(65),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(30),
+      side: BorderSide(color: Colors.white.withAlpha(150)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: detail.isEmpty ? null : Text(detail),
+      trailing: value != null
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 118),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            )
+          : tap == null
+          ? null
+          : const Icon(Icons.chevron_right),
+      onTap: tap,
+    ),
+  ),
+);
+
+class _State extends State<_Shell> with WidgetsBindingObserver {
+  Ledger get l => widget.ledger;
+  final alerts = Alerts();
+  final backups = Backups();
+  final scroll = ScrollController();
+  String page = 'Home', search = '', personId = '', accountId = '';
+  int slide = 0;
+  bool hide = false, busy = false;
+  String last = '';
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (l.settings != null) {
+      syncAlerts();
+      readLast();
+    }
+  }
+
+  Future<void> readLast() async {
+    final v = await vault.read(key: 'last');
+    if (mounted) setState(() => last = v ?? '');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && l.settings != null) {
+      setState(() => l.atomic(l.cycles));
+      syncAlerts();
+    }
+  }
+
+  Future<void> syncAlerts() async {
+    if (l.settings?['reminders'] == 1) {
+      try {
+        await alerts.schedule(l);
+      } catch (_) {
+        notice('Could not schedule reminders. Check permissions.');
+      }
+    }
+  }
+
+  void togglePrivacy() => setState(() => hide = !hide);
+  void refresh() {
+    if (mounted) {
+      setState(() {});
+      syncAlerts();
+    }
+  }
+
+  void notice(String message) {
+    if (mounted)
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void go(String s) {
+    if (scroll.hasClients) scroll.jumpTo(0);
+    setState(() => page = s);
+  }
+
+  void back() => go(switch (page) {
+    'Person' => 'People',
+    'Account' => 'Accounts',
+    'Home' || 'Savings' || 'Menu' || 'Welcome' => 'Home',
+    _ => 'Menu',
+  });
+  Future<bool> ask(String heading, String body, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(heading),
+          content: SingleChildScrollView(child: SelectableText(body)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Go back'),
+            ),
+            button(yes, () => Navigator.pop(ctx, true)),
+          ],
+        ),
+      ) ??
+      false;
+  Future<String?> choose(String heading, Map<String, String> choices) =>
+      showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(20),
+          children: [
+            title(heading),
+            for (final e in choices.entries)
+              ListTile(
+                title: Text(e.value),
+                onTap: () => Navigator.pop(ctx, e.key),
+              ),
+          ],
+        ),
+      );
+  Map<String, String> get wallets => {
+    for (final a in l.accounts) a['id']: a['name'],
+  };
+  // A form field may be a default string, a set of choices or a boolean.
+  Future<void> form(
+    String heading,
+    RecordMap fields,
+    void Function(RecordMap) submit, {
+    String action = 'Save',
+    String? image,
+    String? hint,
+  }) async {
+    final values = <String, dynamic>{
+      for (final e in fields.entries)
+        e.key: e.value is Map ? e.value.keys.first : e.value,
+    };
+    String? error;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          Widget field(String name, dynamic spec) {
+            final decoration = InputDecoration(
+              labelText: name,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            );
+            if (spec is Map)
+              return DropdownButtonFormField<String>(
+                initialValue: values[name],
+                isExpanded: true,
+                decoration: decoration,
+                items: [
+                  for (final e in spec.entries)
+                    DropdownMenuItem(
+                      value: e.key as String,
+                      child: Text(e.value),
+                    ),
+                ],
+                onChanged: (v) => update(() => values[name] = v),
+              );
+            if (spec is bool)
+              return SwitchListTile(
+                title: Text(name),
+                value: values[name],
+                onChanged: (v) => update(() => values[name] = v),
+              );
+            if (['Date', 'Due', 'Follow up', 'First due'].contains(name))
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_today_outlined),
+                title: Text(name),
+                trailing: Text(values[name] == '' ? 'Optional' : values[name]),
+                onTap: () async {
+                  final d = await showDatePicker(
+                    context: ctx,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2150),
+                    initialDate:
+                        DateTime.tryParse(values[name]) ?? DateTime.now(),
+                  );
+                  if (d != null && ctx.mounted)
+                    update(() => values[name] = date(d));
+                },
+              );
+            final numeric = RegExp(
+              'Amount|Principal|Interest|Cost|Value|Rate|Units|Reading|Balance|Installment|Estimate|Quantity',
+            ).hasMatch(name);
+            return TextFormField(
+              initialValue: spec,
+              decoration: decoration,
+              keyboardType: numeric
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : TextInputType.text,
+              textInputAction: TextInputAction.next,
+              onChanged: (v) => values[name] = v.trim(),
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              0,
+              22,
+              MediaQuery.viewInsetsOf(ctx).bottom + 36,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (image != null) photo(image),
+                title(heading, 26),
+                if (hint != null) Text(hint),
+                gap,
+                for (final e in fields.entries) ...[field(e.key, e.value), gap],
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+                button(action, () {
+                  try {
+                    l.atomic(() => submit(values));
+                    Navigator.pop(ctx, true);
+                  } catch (e) {
+                    update(
+                      () => error = e is FormatException
+                          ? e.message
+                          : 'Check the details and try again.',
+                    );
+                  }
+                }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (ok == true) refresh();
+  }
+
+  Future<void> toggle(bool enabled) async {
+    try {
+      l.run('update settings set reminders=?', [enabled ? 1 : 0]);
+      await alerts.schedule(l, request: enabled);
+    } catch (_) {
+      l.run('update settings set reminders=0');
+      notice('Check notification permissions.');
+    }
+    refresh();
+  }
+
+  Future<void> cloud(bool restore) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (restore) {
+        String key = '';
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Recovery code'),
+            content: TextField(
+              autocorrect: false,
+              onChanged: (v) => key = v.trim(),
+            ),
+            actions: [button('Find backups', () => Navigator.pop(ctx, true))],
+          ),
+        );
+        if (ok != true) return;
+        await backups.restore(
+          l,
+          key,
+          (files) => choose('Choose a snapshot', {
+            for (final f in files)
+              f.id!: '${f.createdTime?.toLocal()} · ${f.size} bytes',
+          }),
+          (summary) => ask('Restore this ledger?', summary, 'Restore'),
+        );
+        if (l.settings != null) {
+          l.atomic(l.cycles);
+          go('Welcome');
+        }
+      } else {
+        var key = await vault.read(key: 'recovery');
+        key ??= keyId(32);
+        if (!await ask(
+          'Save your recovery code',
+          'Keep this code somewhere safe outside this device. You need it to restore your encrypted Drive backup.\n\n$key',
+          'I saved it',
+        ))
+          return;
+        await vault.write(key: 'recovery', value: key);
+        await backups.save(l, key);
+        await readLast();
+        notice('Backup verified.');
+      }
+    } catch (e) {
+      notice(
+        e is FormatException ? e.message : 'Drive unavailable. Check Google sign-in, connection and recovery code.',
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  List<Widget> settings() => [
+    title('Currency'),
+    Text('${l.code}  ·  Permanently locked'),
+    gap,
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Local reminders'),
+      subtitle: const Text('Daily savings at 7 pm and upcoming dues at 9 am'),
+      value: l.settings!['reminders'] == 1,
+      onChanged: toggle,
+    ),
+    gap,
+    title('Google Drive'),
+    const Text(
+      'Optional encrypted snapshots. Restore on a new device before setting a currency.',
+    ),
+    if (last.isNotEmpty) Text('Last verified $last'),
+    gap,
+    button('Back up now', () => cloud(false)),
+    gap,
+    button(page == 'Welcome' ? 'Continue to Nomi' : 'Done', () => go('Home')),
+  ];
+  List<Widget> intro() {
+    const slides = [
+      (
+        'Private from day one',
+        'Record your money offline. No bank logins. Only encrypted backups you choose go to Google Drive.',
+      ),
+      (
+        '365 days of saving',
+        'Save 1 through 365 in order or pick a number that fits today.',
+      ),
+      (
+        'Remember the little things',
+        'Track bills, money lent and repayments with local reminders.',
+      ),
+      (
+        'All your accounts',
+        'Keep cash, bank accounts and wallets together with manual balances.',
+      ),
+    ];
+    if (slide < 4)
+      return [
+        title('Nomi', 32),
+        gap,
+        illustration(slide),
+        gap,
+        Text('${slide + 1} / 4'),
+        title(slides[slide].$1, 30),
+        Text(slides[slide].$2, style: const TextStyle(fontSize: 17)),
+        gap,
+        button(
+          slide == 3 ? 'Choose currency' : 'Next',
+          () => setState(() => slide++),
+        ),
+        TextButton(
+          onPressed: () => setState(() => slide = 4),
+          child: const Text('Skip introduction'),
+        ),
+        TextButton(
+          onPressed: () => cloud(true),
+          child: const Text('Restore from Google Drive'),
+        ),
+      ];
+    return [
+      title('Choose your currency', 27),
+      const Text(
+        'Permanent after setup. All accounts, balances and savings use this currency. You cannot change it in Settings.',
+      ),
+      gap,
+      TextField(
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Search code, name or symbol',
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(40)),
+          ),
+        ),
+        onChanged: (s) => setState(() => search = s.toLowerCase()),
+      ),
+      gap,
+      for (final e in widget.currencies.entries)
+        if ('${e.key} ${e.value} ${NumberFormat.simpleCurrency(name: e.key).currencySymbol}'
+            .toLowerCase()
+            .contains(search))
+          line(Icons.toll, e.key, e.value, () async {
+            if (await ask(
+              'Lock ${e.key} permanently?',
+              'Every entry will use ${e.value}. Your goal is ${NumberFormat.simpleCurrency(name: e.key).format(66795)}. You cannot change this later.',
+              'Lock ${e.key} & finish',
+            )) {
+              l.start(e.key, DateTime.now().timeZoneName);
+              go('Welcome');
+            }
+          }, value: NumberFormat.simpleCurrency(name: e.key).format(12345.67)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = l.settings != null;
+    final dock = ready && ['Home', 'Menu', 'Savings'].contains(page);
+    final items = !ready
+        ? intro()
+        : switch (page) {
+            'Home' => home(),
+            'Savings' => savings(),
+            'Menu' => menu(),
+            'People' => people(),
+            'Person' => person(),
+            'Bills' => bills(),
+            'Loans' => loans(),
+            'Investments' => investments(),
+            'Accounts' => accounts(),
+            'Account' => account(),
+            'History' => history(),
+            _ => settings(),
+          };
+    return PopScope(
+      canPop: page == 'Home' && (ready || slide == 0),
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) {
+          if (!ready) {
+            setState(() => slide--);
+          } else {
+            back();
+          }
+        }
+      },
+      child: Scaffold(
+        body: AmbientCanvas(
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  children: [
+                    if (busy) const LinearProgressIndicator(),
+                    if (ready && page != 'Home')
+                      Row(
+                        children: [
+                          IconButton.filledTonal(
+                            onPressed: back,
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: title(
+                                page == 'Person'
+                                    ? personId
+                                    : page == 'Account'
+                                    ? wallets[accountId]!
+                                    : page,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 48),
+                        ],
+                      ),
+                    Expanded(
+                      child: ListView(
+                        controller: scroll,
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+                        children: items,
+                      ),
+                    ),
+                    if (dock)
+                      NomiDock(
+                        current: NomiTab.values.byName(page.toLowerCase()),
+                        onSelect: (t) =>
+                            go(['Home', 'Savings', 'Menu'][t.index]),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
