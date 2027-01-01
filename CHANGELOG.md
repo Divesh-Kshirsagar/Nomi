@@ -15,6 +15,7 @@ This project follows Keep a Changelog and semantic versioning.
 - The fixed-size Android widget shows days saved with a progress bar and piggy bank.
 
 ### Fixed
+- Recurring bills show only their next unpaid cycle. Future cycles stay scheduled for reminders.
 - Due reminders are scheduled at 9 AM in the target time zone.
 
 ## [1.0.0] - 2027-01-01

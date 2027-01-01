@@ -847,7 +847,14 @@ extension _Features on _State {
       select b.*, c.id cycle, c.due, c.actual, c.paid_at,
              s.bill is not null as stopped
       from bills b
-      left join cycles c on b.id=c.bill
+      left join cycles c on b.id=c.bill and (
+        c.paid_at is not null or c.id = (
+          select pending.id from cycles pending
+          where pending.bill=b.id and pending.paid_at is null
+          order by pending.due, pending.period_start
+          limit 1
+        )
+      )
       left join stopped_bills s on s.bill=b.id
       order by c.id is null or c.paid_at is not null, c.due, c.paid_at desc
     ''');
@@ -858,7 +865,7 @@ extension _Features on _State {
       if (pending.isNotEmpty)
         summary(
           Icons.receipt_long_outlined,
-          'Pending · estimated total',
+          'Next payments · estimated total',
           l.money(
             pending.fold<int>(
               0,

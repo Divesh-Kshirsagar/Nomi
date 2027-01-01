@@ -101,6 +101,8 @@ void main() {
         await t.enterText(find.byType(TextFormField).first, 'Electricity');
         await t.enterText(find.byType(TextFormField).last, '120');
         await tap('Save');
+        expect(l.q('select * from cycles'), hasLength(2));
+        expect(find.text('Electricity'), findsOneWidget);
         await tap('Electricity');
         await tap('Mark as paid');
         expect(l.accounts.first['balance'], -15400);
