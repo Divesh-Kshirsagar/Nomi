@@ -76,7 +76,7 @@ class Alerts {
 
   Future<bool> allowed() async {
     await (initialized ??= init());
-    if (Platform.isIOS)
+    if (Platform.isIOS) {
       return (await plugin
                   .resolvePlatformSpecificImplementation<
                     IOSFlutterLocalNotificationsPlugin
@@ -84,6 +84,7 @@ class Alerts {
                   ?.checkPermissions())
               ?.isEnabled ??
           false;
+    }
     return await plugin
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
@@ -193,8 +194,9 @@ Future<RecordMap> decodeBackup(List<int> bytes, String? key) async {
   try {
     if (key != null) return await unseal(bytes, key);
     final data = jsonDecode(utf8.decode(bytes));
-    if (data['version'] == 1 && data['tables'] is RecordMap)
+    if (data['version'] == 1 && data['tables'] is RecordMap) {
       return data['tables'];
+    }
   } catch (_) {}
   throw FormatException(
     key == null

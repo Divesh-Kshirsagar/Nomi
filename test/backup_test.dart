@@ -21,11 +21,12 @@ void main() {
         final other = fresh()..restore(data);
         expect(other.snapshot(), l.snapshot());
         expect(() => other.restore(data), throwsFormatException);
-        if (key != null)
+        if (key != null) {
           await expectLater(
             decodeBackup(bytes, keyId(32)),
             throwsFormatException,
           );
+        }
         bytes[0] ^= 1;
         await expectLater(decodeBackup(bytes, key), throwsFormatException);
       },

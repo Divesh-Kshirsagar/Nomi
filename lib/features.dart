@@ -4,7 +4,7 @@ Map<String, String> options(String labels) => {
   for (final s in labels.split('|')) s: s,
 };
 
-extension Features on _State {
+extension _Features on _State {
   Widget starter() => guide(
     Icons.account_balance_wallet_outlined,
     'Set up your accounts',
@@ -224,6 +224,12 @@ extension Features on _State {
         'Reminders, feedback & backup',
         () => go('Settings'),
       ),
+      line(
+        Icons.info_outline,
+        'About',
+        'Version, privacy & licenses',
+        () => go('About'),
+      ),
     ];
   }
 
@@ -382,11 +388,12 @@ extension Features on _State {
       },
       (v) {
         final n = l.amount(v['Amount']);
-        if (due != null)
+        if (due != null) {
           require(
             n == due.abs(),
             'Enter the full amount or choose Partial repayment.',
           );
+        }
         if (personal) {
           final who = name.isEmpty ? v['Name'] as String : name;
           l.person(
@@ -491,7 +498,7 @@ extension Features on _State {
         'Adjust balance',
         () => form('Counted balance', {'Balance': '', 'Note': ''}, (v) {
           final diff = l.amount(v['Balance'], zero: true) - balance;
-          if (diff != 0)
+          if (diff != 0) {
             l.movement(
               'adjust',
               diff.abs(),
@@ -499,6 +506,7 @@ extension Features on _State {
               incoming: diff > 0,
               note: v['Note'],
             );
+          }
         }),
       ),
       gap,
@@ -510,7 +518,7 @@ extension Features on _State {
     final rows = l.q(
       'select name,id,owed_to_me n from people join net on id=person order by abs(n) desc',
     );
-    if (rows.isEmpty)
+    if (rows.isEmpty) {
       return [
         guide(
           Icons.people_outline,
@@ -522,6 +530,7 @@ extension Features on _State {
           }),
         ),
       ];
+    }
     return [
       if (rows.isNotEmpty)
         summary(
@@ -601,8 +610,9 @@ extension Features on _State {
         'Day $n',
         '${undo ? "Release" : "Reserve"} ${l.money(n * l.factor)}? Account totals stay unchanged.',
         undo ? 'Undo' : 'Mark saved',
-      ))
+      )) {
         return;
+      }
       celebration = null;
       if (undo) {
         l.run('delete from marks where n=?', [n]);

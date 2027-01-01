@@ -348,43 +348,40 @@ void main() {
         () => b.movement('transfer', 12500, 'cash', destination: 'bank'),
       );
       expect(totalBalance(b), 150000);
-      expect(
-        b.accounts.firstWhere((a) => a['id'] == 'cash')['balance'],
-        87500,
-      );
-      expect(
-        b.accounts.firstWhere((a) => a['id'] == 'bank')['balance'],
-        62500,
-      );
+      expect(b.accounts.firstWhere((a) => a['id'] == 'cash')['balance'], 87500);
+      expect(b.accounts.firstWhere((a) => a['id'] == 'bank')['balance'], 62500);
     });
   });
 
   group('Daily Entry (TX01–TX07)', () {
-    test('TX01/TX02/TX04/TX07: tags, decimal comma, invalid inputs, negative', () {
-      final l = baseLedger();
-      l.atomic(
-        () => l.movement(
-          'expense',
-          1250,
-          'cash',
-          category: 'Food',
-          tags: 'tea, work, tea',
-          note: 'Lunch',
-        ),
-      );
-      expect(totalBalance(l), 148750);
-      expect(l.q('select * from tagged').length, 2);
-      expect(l.amount('1,25'), 125);
-      expect(() => l.amount(''), throwsFormatException);
-      expect(() => l.amount('0'), throwsFormatException);
-      expect(() => l.amount('-5'), throwsFormatException);
-      expect(() => l.amount('1.001'), throwsFormatException);
-      expect(() => l.amount('abc'), throwsFormatException);
+    test(
+      'TX01/TX02/TX04/TX07: tags, decimal comma, invalid inputs, negative',
+      () {
+        final l = baseLedger();
+        l.atomic(
+          () => l.movement(
+            'expense',
+            1250,
+            'cash',
+            category: 'Food',
+            tags: 'tea, work, tea',
+            note: 'Lunch',
+          ),
+        );
+        expect(totalBalance(l), 148750);
+        expect(l.q('select * from tagged').length, 2);
+        expect(l.amount('1,25'), 125);
+        expect(() => l.amount(''), throwsFormatException);
+        expect(() => l.amount('0'), throwsFormatException);
+        expect(() => l.amount('-5'), throwsFormatException);
+        expect(() => l.amount('1.001'), throwsFormatException);
+        expect(() => l.amount('abc'), throwsFormatException);
 
-      final blank = blankLedger();
-      blank.atomic(() => blank.movement('expense', 1000, 'cash'));
-      expect(blank.accounts.first['balance'], -1000);
-    });
+        final blank = blankLedger();
+        blank.atomic(() => blank.movement('expense', 1000, 'cash'));
+        expect(blank.accounts.first['balance'], -1000);
+      },
+    );
   });
 
   group('People (PE01–PE06)', () {
@@ -428,10 +425,7 @@ void main() {
   group('Bills (BI01–BI07)', () {
     test('BI01/BI02/BI07: pay, reopen, and leap-year clamping', () {
       final l = paidLedger();
-      expect(
-        l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'],
-        70000,
-      );
+      expect(l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'], 70000);
       final cycle = l.q('select id from cycles limit 1').first['id'] as String;
       l.atomic(() => l.reopen(cycle));
       expect(
@@ -453,10 +447,7 @@ void main() {
         final tx = l.movement('debt', 1200, 'cash', note: 'Credit Union');
         l.run("insert into repayments values(?,'i1',1000,200)", [tx]);
       });
-      expect(
-        l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'],
-        98800,
-      );
+      expect(l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'], 98800);
     });
 
     test('IV02: same date replaces, backdate preserves latest', () {
@@ -464,7 +455,9 @@ void main() {
       l.atomic(() {
         l.run("insert or replace into valuations values('h1',?,9000)", [today]);
         l.run("insert or replace into valuations values('h1',?,8000)", [today]);
-        l.run("insert or replace into valuations values('h1','2020-01-01',15000)");
+        l.run(
+          "insert or replace into valuations values('h1','2020-01-01',15000)",
+        );
       });
       final latest = l.q(
         'select value from valuations where holding=? order by as_of desc limit 1',
@@ -482,21 +475,12 @@ void main() {
         l.person('lent', 'Rohan', 3400, 'cash', today, '', 'cash');
         l.person('received', 'Rohan', 1000, 'cash', today, '', 'cash');
       });
-      expect(
-        l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'],
-        85100,
-      );
-      expect(
-        l.accounts.firstWhere((a) => a['id'] == 'bank')['balance'],
-        62500,
-      );
+      expect(l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'], 85100);
+      expect(l.accounts.firstWhere((a) => a['id'] == 'bank')['balance'], 62500);
       l.atomic(
         () => l.person('received', 'Rohan', 2400, 'cash', today, '', 'cash'),
       );
-      expect(
-        l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'],
-        87500,
-      );
+      expect(l.accounts.firstWhere((a) => a['id'] == 'cash')['balance'], 87500);
       expect(totalBalance(l), 150000);
       expect(l.net('rohan'), 0);
     });
@@ -566,42 +550,45 @@ void main() {
   });
 
   group('Performance Benchmarks (PF03–PF04)', () {
-    test('PF03/PF04: write latency and Large fixture (10k txns) query speed', () {
-      final base = baseLedger();
-      final swWrite = Stopwatch()..start();
-      for (int i = 0; i < 30; i++) {
-        base.atomic(() => base.movement('expense', 100, 'cash'));
-      }
-      swWrite.stop();
-      final avgWriteMs = swWrite.elapsedMicroseconds / 30 / 1000.0;
-      expect(avgWriteMs, lessThan(250));
+    test(
+      'PF03/PF04: write latency and Large fixture (10k txns) query speed',
+      () {
+        final base = baseLedger();
+        final swWrite = Stopwatch()..start();
+        for (int i = 0; i < 30; i++) {
+          base.atomic(() => base.movement('expense', 100, 'cash'));
+        }
+        swWrite.stop();
+        final avgWriteMs = swWrite.elapsedMicroseconds / 30 / 1000.0;
+        expect(avgWriteMs, lessThan(250));
 
-      final swSeed = Stopwatch()..start();
-      final large = largeLedger();
-      swSeed.stop();
+        final swSeed = Stopwatch()..start();
+        final large = largeLedger();
+        swSeed.stop();
 
-      final swHistory = Stopwatch()..start();
-      final rows = large.q(
-        'select * from transactions order by day desc, rowid desc limit 100',
-      );
-      swHistory.stop();
-      expect(rows.length, 100);
-      expect(swHistory.elapsedMilliseconds, lessThan(500));
+        final swHistory = Stopwatch()..start();
+        final rows = large.q(
+          'select * from transactions order by day desc, rowid desc limit 100',
+        );
+        swHistory.stop();
+        expect(rows.length, 100);
+        expect(swHistory.elapsedMilliseconds, lessThan(500));
 
-      final swPeople = Stopwatch()..start();
-      final people = large.q(
-        'select name,id,coalesce(owed_to_me,0) n from people left join net on id=person order by abs(n) desc',
-      );
-      swPeople.stop();
-      expect(people.length, 500);
+        final swPeople = Stopwatch()..start();
+        final people = large.q(
+          'select name,id,coalesce(owed_to_me,0) n from people left join net on id=person order by abs(n) desc',
+        );
+        swPeople.stop();
+        expect(people.length, 500);
 
-      // ignore: avoid_print
-      print(
-        'PERF baseline | avgWrite=${avgWriteMs.toStringAsFixed(2)}ms | '
-        'largeSeed=${swSeed.elapsedMilliseconds}ms | '
-        'largeHistory100=${swHistory.elapsedMilliseconds}ms | '
-        'largePeople500=${swPeople.elapsedMilliseconds}ms',
-      );
-    });
+        // ignore: avoid_print
+        print(
+          'PERF baseline | avgWrite=${avgWriteMs.toStringAsFixed(2)}ms | '
+          'largeSeed=${swSeed.elapsedMilliseconds}ms | '
+          'largeHistory100=${swHistory.elapsedMilliseconds}ms | '
+          'largePeople500=${swPeople.elapsedMilliseconds}ms',
+        );
+      },
+    );
   });
 }

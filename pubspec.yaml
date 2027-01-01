@@ -1,5 +1,5 @@
 name: nomi
-version: 1.0.0+1
+version: 1.0.0+2
 publish_to: none
 environment:
   sdk: ^3.14.4
@@ -38,6 +38,9 @@ flutter:
   assets:
     - assets/
     - schema.sql
+    - PRIVACY.md
+    - TERMS.md
+    - LICENSE
     - fonts/Inter-OFL.txt
     - fonts/Manrope-OFL.txt
   fonts:

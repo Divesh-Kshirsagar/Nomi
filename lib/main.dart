@@ -1,10 +1,16 @@
-import 'package:file_picker/file_picker.dart';
-
 import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart'
+    show LicenseRegistry, LicenseEntryWithLineBreaks;
+
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' show NumberFormat, Intl;
 
@@ -13,9 +19,17 @@ import 'services.dart';
 import 'nomi_theme.dart';
 import 'feedback.dart';
 part 'features.dart';
+part 'about.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['Inter', 'Manrope']) {
+      yield LicenseEntryWithLineBreaks([
+        font,
+      ], await rootBundle.loadString('fonts/$font-OFL.txt'));
+    }
+  });
   final locale = WidgetsBinding.instance.platformDispatcher.locale;
   Intl.defaultLocale = NumberFormat.localeExists(locale.toString())
       ? locale.toString()
@@ -273,11 +287,13 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     super.initState();
     hide = fb.preferences.hidden;
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid)
+    if (Platform.isAndroid) {
       widgetChannel.setMethodCallHandler((call) async {
-        if (mounted && call.method == 'openSavings' && l.settings != null)
+        if (mounted && call.method == 'openSavings' && l.settings != null) {
           go('Savings');
+        }
       });
+    }
     if (l.settings != null) {
       syncWidget();
       firstPermissionCheck();
@@ -305,8 +321,9 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       'Add savings widget?',
       'Your home screen will show the saved amount and streak. Use Hide balances on Home to mask amounts. Resize the widget for a compact layout.',
       'Continue',
-    ))
+    )) {
       return;
+    }
     if (!mounted) return;
     preferencesChanged(() => fb.preferences.widgetAmounts = true);
     await syncWidget();
@@ -315,11 +332,14 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       if (await widgetChannel.invokeMethod<bool>('pin') == true) return;
     } on PlatformException {
       // Some launchers only allow adding widgets manually.
-    } on MissingPluginException {}
-    if (mounted)
+    } on MissingPluginException {
+      // The manual launcher instructions also cover builds without the bridge.
+    }
+    if (mounted) {
       notice(
         'Long-press your home screen, open Widgets and choose Nomi Savings.',
       );
+    }
   }
 
   @override
@@ -373,7 +393,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   }
 
   void notice(String message) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
@@ -392,6 +412,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
             ),
           ),
         );
+    }
   }
 
   String sectionOrigin = 'Menu';
@@ -516,7 +537,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                 borderRadius: BorderRadius.circular(24),
               ),
             );
-            if (spec is Map)
+            if (spec is Map) {
               return DropdownButtonFormField<String>(
                 initialValue: values[name],
                 isExpanded: true,
@@ -530,13 +551,15 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                 ],
                 onChanged: (v) => update(() => values[name] = v),
               );
-            if (spec is bool)
+            }
+            if (spec is bool) {
               return SwitchListTile(
                 title: Text(name),
                 value: values[name],
                 onChanged: (v) => update(() => values[name] = v),
               );
-            if (['Date', 'Due', 'Follow up', 'First due'].contains(name))
+            }
+            if (['Date', 'Due', 'Follow up', 'First due'].contains(name)) {
               return ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.calendar_today_outlined),
@@ -550,10 +573,12 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                     initialDate:
                         DateTime.tryParse(values[name]) ?? DateTime.now(),
                   );
-                  if (d != null && ctx.mounted)
+                  if (d != null && ctx.mounted) {
                     update(() => values[name] = date(d));
+                  }
                 },
               );
+            }
             final numeric = RegExp(
               'Amount|Principal|Interest|Cost|Value|Rate|Units|Reading|Balance|Installment|Estimate|Quantity',
             ).hasMatch(name);
@@ -671,10 +696,11 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
           (await alerts.allowed() || await alerts.requestPermission());
       permitted = granted;
       l.run('update settings set reminders=?', [granted ? 1 : 0]);
-      if (enabled && !granted)
+      if (enabled && !granted) {
         notice(
           'Allow notifications in device Settings → Nomi → Notifications.',
         );
+      }
       await alerts.schedule(l);
     } catch (_) {
       l.run('update settings set reminders=0');
@@ -744,8 +770,9 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
               '$currency · ${data["transactions"].length} entries\nThis currency will be permanently locked.',
               'Restore',
             ) ||
-            !mounted)
+            !mounted) {
           return;
+        }
         l.restore(data);
         go('Welcome');
       } else {
@@ -760,14 +787,16 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
             'Save your recovery code',
             'Save this code separately. Without it, this file cannot be opened.\n\n$key',
             'I saved it',
-          ))
+          )) {
             return;
+          }
         } else if (!await ask(
           'Unencrypted backup',
           'Anyone with access to this file can read all your financial data. Store it somewhere private.',
           'Export JSON',
-        ))
+        )) {
           return;
+        }
         final bytes = await encodeBackup(l.snapshot(), key);
         final saved = await FilePicker.saveFile(
           fileName: 'nomi-backup-$today.$ext',
@@ -898,7 +927,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
         'Keep cash, bank accounts and wallets together with manual balances.',
       ),
     ];
-    if (slide < 4)
+    if (slide < 4) {
       return [
         Row(
           children: [
@@ -942,6 +971,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
           child: const Text('Restore from file'),
         ),
       ];
+    }
     return [
       title('Choose your currency', 27),
       GlassPanel(
@@ -997,6 +1027,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
             'Accounts' => accounts(),
             'Account' => account(),
             'History' => history(),
+            'About' => about(),
             _ => settings(),
           };
     return PopScope(

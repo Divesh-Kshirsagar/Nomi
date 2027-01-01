@@ -1,5 +1,7 @@
 # Nomi
 
+Nomi is free software under GNU GPL version 3 or later. See [LICENSE](LICENSE).
+
 Offline personal ledger for Android and iOS. [Visual reference](design/dashboard.png) · [Design proposal](design/brief.md) · [SQLite schema](schema.sql)
 
 ## Run
@@ -40,3 +42,15 @@ Run python3 verify.py for standalone schema checks. Flutter tests cover SQLCiphe
 Regenerate the previews with `flutter test tool/preview.dart`. These screenshots use a temporary ledger with example data. The app starts empty.
 
 The app bundles [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope) and [Inter](https://github.com/google/fonts/tree/main/ofl/inter). See the accompanying OFL license files in fonts/.
+
+## Build and distribute
+
+Nomi uses `MAJOR.MINOR.PATCH+BUILD` in pubspec.yaml. Increase BUILD for every distribution and tag the verified release in Git.
+
+For a local signed Android build, keep the release keystore and `android/key.properties` outside version control. Set `storeFile` relative to `android/` and provide `storePassword`, `keyAlias` and `keyPassword`. Back up the signing credentials securely. Future updates must use the same signing key. Builds without a signing file produce unsigned release APKs for downstream signing.
+
+    flutter build apk --release --split-per-abi
+
+Use the checksums and signed APKs on GitHub Releases. Obtainium can follow the public GitHub repository once releases are available. Submit the public project to IzzyOnDroid or F-Droid for review. For iOS testing, build Runner with Xcode and use AltStore or SideStore with your own Apple ID and signing setup.
+
+TODO for publication. Set the About links using `--dart-define=NOMI_REPOSITORY=`, `--dart-define=NOMI_PORTFOLIO=` and `--dart-define=NOMI_SOCIAL=`.

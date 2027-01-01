@@ -68,8 +68,9 @@ class CuePlayer {
     ).build();
     final player = _player ??= AudioPlayer();
     await player.stop();
-    if (player == _player)
+    if (player == _player) {
       await player.play(AssetSource('${kind.name}.wav'), ctx: context);
+    }
   }
 
   void release() {
@@ -86,21 +87,20 @@ class FeedbackController {
   FeedbackController({
     FeedbackPreferences? preferences,
     HapticAdapter? onHaptic,
-    SoundAdapter? onSound,
+    this.onSound,
     DateTime Function()? clock,
     this.debounce = const Duration(milliseconds: 150),
   }) : preferences = preferences ?? FeedbackPreferences(),
        _onHaptic = onHaptic ?? _defaultHaptic,
-       _onSound = onSound,
        _clock = clock ?? DateTime.now;
 
   final FeedbackPreferences preferences;
   final HapticAdapter _onHaptic;
-  final SoundAdapter? _onSound;
+  final SoundAdapter? onSound;
   final _player = CuePlayer();
   void silence() => _player.release();
   void preview() =>
-      unawaited(_safe(() => (_onSound ?? _player.play)(SoundKind.ping)));
+      unawaited(_safe(() => (onSound ?? _player.play)(SoundKind.ping)));
   final DateTime Function() _clock;
   final Duration debounce;
 
@@ -129,7 +129,7 @@ class FeedbackController {
     if (preferences.soundsEnabled) {
       final sound = _soundFor(event);
       if (sound != null) {
-        unawaited(_safe(() => (_onSound ?? _player.play)(sound)));
+        unawaited(_safe(() => (onSound ?? _player.play)(sound)));
       }
     }
   }

@@ -38,8 +38,9 @@ class Ledger {
   final Database db;
   Ledger(this.db, String schema) {
     db.execute('pragma foreign_keys=on');
-    if (q('pragma user_version').first.values.first == 0)
+    if (q('pragma user_version').first.values.first == 0) {
       atomic(() => db.execute(schema));
+    }
   }
   ResultSet q(String sql, [List<Object?> args = const []]) =>
       db.select(sql, args);
@@ -69,8 +70,7 @@ class Ledger {
 
   String money(int n) => format.format(n / factor);
   String input(int n) =>
-      '${n ~/ factor}' +
-      (digits == 0 ? '' : '.${(n % factor).toString().padLeft(digits, "0")}');
+      '${n ~/ factor}${digits == 0 ? '' : '.${(n % factor).toString().padLeft(digits, "0")}'}';
   int amount(String s, {bool zero = false}) => scaled(s, digits, zero: zero);
   void start(String currency, String zone) {
     atomic(() {
@@ -108,11 +108,12 @@ class Ledger {
     String tags = '',
   }) {
     final tx = keyId();
-    if (category.isNotEmpty)
+    if (category.isNotEmpty) {
       run('insert or ignore into categories values(?,?,null)', [
         category,
         category,
       ]);
+    }
     run('insert into transactions values(?,?,?,?,?,?,?,?,?)', [
       tx,
       kind,
@@ -149,10 +150,12 @@ class Ledger {
     require(name.isNotEmpty, 'Enter a name.');
     final id = name.toLowerCase();
     final due = net(id);
-    if (action == 'received')
+    if (action == 'received') {
       require(n <= due, 'Amount exceeds what they owe.');
-    if (action == 'returned')
+    }
+    if (action == 'returned') {
       require(n <= -due, 'Amount exceeds what you owe.');
+    }
     run('insert or ignore into people values(?,?,null)', [id, name]);
     final tx = movement(
       'person',
@@ -195,8 +198,9 @@ class Ledger {
                   b['id'],
                   d,
                 ]).first['paid_at'] ==
-                null)
+                null) {
           break;
+        }
       }
     }
   }
@@ -208,10 +212,11 @@ class Ledger {
     ).firstOrNull;
     if (row == null) return;
     run('update cycles set paid_at=null,expense=null where id=?', [cycle]);
-    if (row['expense'] != null)
+    if (row['expense'] != null) {
       run("delete from transactions where id=? and kind='expense'", [
         row['expense'],
       ]);
+    }
   }
 
   void pay(String cycle, int actual, String? account) {
