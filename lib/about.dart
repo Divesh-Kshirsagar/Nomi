@@ -20,10 +20,6 @@ const linkedIn = String.fromEnvironment(
   'NOMI_LINKEDIN',
   defaultValue: 'https://www.linkedin.com/in/divesh-kshirsagar/',
 );
-const maker = String.fromEnvironment(
-  'NOMI_MAKER',
-  defaultValue: 'Divesh Kshirsagar',
-);
 
 extension _AboutNomi on _State {
   Future<void> openLink(String address) async {
@@ -89,11 +85,6 @@ extension _AboutNomi on _State {
             ),
           ),
           gap,
-          Text(
-            'Built by $maker',
-            style: NomiType.subtitle,
-            textAlign: TextAlign.center,
-          ),
           const Text(
             '100% free, offline & open source',
             textAlign: TextAlign.center,
@@ -102,31 +93,39 @@ extension _AboutNomi on _State {
       ),
     ),
     gap,
-    for (final link in [
-      ('GitHub repository', repository),
-      ('GitHub profile', githubProfile),
-      ('Portfolio', portfolio),
-      ('X (Twitter)', social),
-      ('LinkedIn', linkedIn),
-    ])
-      if (link.$2.isNotEmpty)
-        line(
-          Icons.open_in_new,
-          link.$1,
-          '',
-          () => openLink(link.$2),
-          plainIcon: true,
-        ),
-    if (repository.isNotEmpty) ...[
-      line(
-        Icons.feedback_outlined,
-        'Report a bug or request a feature',
-        '',
-        () => openLink('$repository/issues'),
-        plainIcon: true,
-      ),
-      line(Icons.share_outlined, 'Share Nomi', '', shareNomi, plainIcon: true),
-    ],
+    Wrap(
+      alignment: WrapAlignment.center,
+      spacing: NomiSpace.sm,
+      runSpacing: NomiSpace.xs,
+      children: [
+        for (final (label, icon, url) in [
+          ('GitHub repository', Icons.code, repository),
+          ('GitHub profile', Icons.person_outline, githubProfile),
+          ('Portfolio', Icons.language_outlined, portfolio),
+          ('X (Twitter)', Icons.alternate_email, social),
+          ('LinkedIn', Icons.work_outline, linkedIn),
+          if (repository.isNotEmpty)
+            (
+              'Report a bug or request a feature',
+              Icons.feedback_outlined,
+              '$repository/issues',
+            ),
+        ])
+          if (url.isNotEmpty)
+            IconButton(
+              tooltip: label,
+              onPressed: () => openLink(url),
+              icon: Icon(icon),
+            ),
+        if (repository.isNotEmpty)
+          IconButton(
+            tooltip: 'Share Nomi',
+            onPressed: shareNomi,
+            icon: const Icon(Icons.share_outlined),
+          ),
+      ],
+    ),
+    gap,
     line(
       Icons.shield_outlined,
       'Privacy policy',
