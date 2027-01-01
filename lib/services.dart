@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest.dart' as zones;
+import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -40,11 +40,31 @@ Future<Ledger> openLedger() async {
   return l;
 }
 
+// Android can return legacy IANA identifiers such as Asia/Calcutta.
+tz.Location reminderZone(String id) {
+  final fixed = RegExp(r'^(?:GMT|UTC)([+-])(\d{2}):(\d{2})$').firstMatch(id);
+  if (fixed == null) return tz.getLocation(id);
+  final hours = int.parse(fixed[2]!);
+  final minutes = int.parse(fixed[3]!);
+  require(
+    minutes < 60 && hours * 60 + minutes <= 1080,
+    'Invalid device time zone',
+  );
+  final offset = Duration(
+    minutes: (hours * 60 + minutes) * (fixed[1] == '-' ? -1 : 1),
+  );
+  return tz.Location(id, [], [], [
+    tz.TimeZone(offset, isDst: false, abbreviation: id),
+  ]);
+}
+
+void loadReminderZones() => zones.initializeTimeZones();
+
 class Alerts {
   final plugin = FlutterLocalNotificationsPlugin();
   Future<void>? initialized;
   Future<void> init() async {
-    zones.initializeTimeZones();
+    loadReminderZones();
     await plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('nomi_alert'),
@@ -57,28 +77,48 @@ class Alerts {
     );
   }
 
-  Future<void> schedule(Ledger l, {bool request = false}) async {
+  Future<bool> allowed() async {
     await (initialized ??= init());
-    if (request) {
-      final ok = Platform.isIOS
-          ? await plugin
-                .resolvePlatformSpecificImplementation<
-                  IOSFlutterLocalNotificationsPlugin
-                >()
-                ?.requestPermissions(alert: true, sound: true)
-          : await plugin
-                .resolvePlatformSpecificImplementation<
-                  AndroidFlutterLocalNotificationsPlugin
-                >()
-                ?.requestNotificationsPermission();
-      require(ok == true, 'Allow notifications in system settings.');
-    }
-    await plugin.cancelAll();
-    if (l.settings!['reminders'] == 0) return;
-    final zone = tz.getLocation(
+    if (Platform.isIOS)
+      return (await plugin
+                  .resolvePlatformSpecificImplementation<
+                    IOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.checkPermissions())
+              ?.isEnabled ??
+          false;
+    return await plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.areNotificationsEnabled() ??
+        false;
+  }
+
+  Future<bool> requestPermission() async {
+    await (initialized ??= init());
+    final ok = Platform.isIOS
+        ? await plugin
+              .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, sound: true)
+        : await plugin
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.requestNotificationsPermission();
+    return ok == true;
+  }
+
+  Future<void> schedule(Ledger l) async {
+    await (initialized ??= init());
+    if (l.settings!['reminders'] == 0) return plugin.cancelAll();
+    final zone = reminderZone(
       (await FlutterTimezone.getLocalTimezone()).identifier,
     );
     final now = tz.TZDateTime.now(zone);
+    await plugin.cancelAll();
     Future<void> add(
       int id,
       tz.TZDateTime time,

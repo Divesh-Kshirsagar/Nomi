@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:convert';
 import 'dart:math';
 
@@ -161,7 +162,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (l.settings != null) {
-      syncAlerts();
+      firstPermissionCheck();
       readLast();
     }
   }
@@ -187,11 +188,19 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   }
 
   Future<void> syncAlerts() async {
-    if (l.settings?['reminders'] == 1) {
+    if (!changingAlerts && l.settings?['reminders'] == 1) {
       try {
+        if (!await alerts.allowed()) {
+          l.run('update settings set reminders=0');
+          if (mounted) setState(() {});
+          notice(
+            'Allow notifications in device Settings → Nomi → Notifications.',
+          );
+          return;
+        }
         await alerts.schedule(l);
       } catch (_) {
-        notice('Could not schedule reminders. Check permissions.');
+        notice('Scheduling failed. Retry Local reminders in Nomi settings.');
       }
     }
   }
@@ -214,6 +223,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   void go(String s) {
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() => page = s);
+    if (s == 'Welcome') firstPermissionCheck();
   }
 
   void back() => go(switch (page) {
@@ -380,15 +390,56 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     if (ok == true) refresh();
   }
 
+  bool changingAlerts = false;
+  void firstPermissionCheck() {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        final key = 'prompt-${l.settings!["ledger"]}';
+        if (await vault.read(key: key) == null) {
+          final allowed = await alerts.allowed();
+          if (!allowed || page == 'Welcome' || l.settings!['reminders'] == 1) {
+            await toggle(true);
+          }
+          await vault.write(key: key, value: 'shown');
+        } else {
+          await syncAlerts();
+        }
+      } catch (_) {
+        notice('Use Settings to enable reminders.');
+      }
+    });
+  }
+
   Future<void> toggle(bool enabled) async {
+    if (changingAlerts) return;
+    changingAlerts = true;
+    bool permitted = false;
     try {
-      l.run('update settings set reminders=?', [enabled ? 1 : 0]);
-      await alerts.schedule(l, request: enabled);
+      final granted =
+          enabled &&
+          (await alerts.allowed() || await alerts.requestPermission());
+      permitted = granted;
+      l.run('update settings set reminders=?', [granted ? 1 : 0]);
+      if (enabled && !granted)
+        notice(
+          'Allow notifications in device Settings → Nomi → Notifications.',
+        );
+      await alerts.schedule(l);
     } catch (_) {
       l.run('update settings set reminders=0');
-      notice('Check notification permissions.');
+      notice(
+        permitted
+            ? 'Notifications are allowed, but scheduling failed. Retry Local reminders.'
+            : enabled
+            ? 'Could not request notification access. Check device settings.'
+            : 'Could not cancel reminders.',
+      );
+    } finally {
+      changingAlerts = false;
+      if (mounted) setState(() {});
     }
-    refresh();
   }
 
   Future<void> cloud(bool restore) async {

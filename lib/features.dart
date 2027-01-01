@@ -39,25 +39,10 @@ extension Features on _State {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       title(hide ? '••••' : l.money(total), 36),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.white24,
-          border: Border.all(color: Colors.white70),
-          borderRadius: BorderRadius.circular(44),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Center(
-            child: FractionallySizedBox(
-              widthFactor: .65,
-              child: FilledButton.icon(
-                onPressed: () => entry(),
-                icon: const Icon(Icons.add),
-                label: const Text('Add entry'),
-              ),
-            ),
-          ),
-        ),
+      FilledButton.icon(
+        onPressed: () => entry(),
+        icon: const Icon(Icons.add),
+        label: const Text('Add entry'),
       ),
       gap,
       GestureDetector(

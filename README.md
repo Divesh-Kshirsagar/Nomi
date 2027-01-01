@@ -21,7 +21,7 @@ Use flutter pub add for dependency changes. Keep the generated lockfile. To gene
 * Menu → People groups trimmed names case-insensitively. Use distinct names for people with the same name. Tap a person to log repayments. Set follow-up dates in the entry sheet.
 * Bills supports fixed, variable, delivery and meter billing. Choose Monthly for daily deliveries billed monthly. Record usage against that cycle and review the final amount. Log expense posts a single linked payment. Tap a paid cycle to reopen it and remove the linked expense.
 * Loans tracks existing principal, monthly installments and interest payments. Investments stores manual dated valuations. No bank integration, CSV import, live quotes or external analytics.
-* Local notifications are opt-in. Savings reminders run at 19:00, due reminders at 09:00 device time. The OS can delay delivery. Opening the app refreshes schedules.
+* Local notifications are opt-in. Nomi requests permission after currency setup or on the next launch for an existing ledger. If the OS blocks the prompt, allow notifications in device settings and enable Local reminders in Nomi. Savings reminders run at 19:00, due reminders at 09:00 device time. The OS can delay delivery. Opening the app refreshes schedules.
 
 ## Storage and recovery
 
