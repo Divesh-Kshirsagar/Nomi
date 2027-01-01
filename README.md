@@ -27,21 +27,16 @@ Use flutter pub add for dependency changes. Keep the generated lockfile. To gene
 
 lib/ledger.dart uses sqlite3 directly with SQLCipher and integer minor units. The app checks cipher availability at startup and stores a random key in platform secure storage. The UI uses Flutter widget state. The original design proposal includes additional architecture ideas.
 
-Drive is optional. Register an OAuth client in your Google Cloud project, enable Drive API and configure consent. The only Drive scope is drive.appdata. No client secret belongs in the app.
-
-* Android needs an Android OAuth client for app.nomi.nomi and the signing certificate fingerprint, plus a web client ID. Supply the web ID with --dart-define=GOOGLE_SERVER_CLIENT_ID=your-client-id when running or building.
-* iOS needs an iOS OAuth client for the Runner bundle ID. Add its reversed client ID to CFBundleURLTypes → CFBundleURLSchemes in ios/Runner/Info.plist and pass --dart-define=GOOGLE_IOS_CLIENT_ID=your-ios-client-id. See the installed google_sign_in_ios package README.
-
-Settings → Back up now shows the recovery code. Keep it separately. Nomi writes immutable XChaCha20-Poly1305 encrypted JSON snapshots to Drive application data with a 32 MB limit. It downloads and authenticates each new snapshot. On a fresh device select Restore before locking currency, enter the same code, choose a snapshot and confirm the ledger. Restoration uses a transaction and verifies foreign keys and database integrity. Multiple devices retain independent versions. No automatic upload, background merge or remote overwrite. Without the recovery code a lost device cannot be recovered through Google alone.
+Settings → Export backup saves a versioned .nomi (XChaCha20-Poly1305) or readable .json file up to 32 MB. Each encrypted export has its own recovery code. Keep it separately. Select Restore from file on a fresh installation before locking currency. Existing Drive-only backups must be recovered in the previous version before upgrading.
 
 ## Verification
 
-Run python3 verify.py for standalone schema checks. Flutter tests cover SQLCipher, authenticated snapshots, ledger rules and phone-sized interactions. Before production rollout verify OAuth with two real devices, secure storage after restart, OS notification delivery, accessibility and signing on both platforms.
+Run python3 verify.py for standalone schema checks. Flutter tests cover SQLCipher, authenticated snapshots, ledger rules and phone-sized interactions. Before production rollout verify file transfers with two real devices, secure storage after restart, OS notification delivery, accessibility and signing on both platforms.
 
 ## Flutter previews
 
 [Intro](design/intro.png) · [Home](design/home.png) · [Savings](design/savings.png) · [Pay a bill](design/bill.png)
 
-Regenerate the previews with `flutter test tool/preview.dart`. These screenshots use a temporary ledger with example data. The app starts empty. The Drive tests use a mock HTTP endpoint and the Google API client's actual upload and download formats.
+Regenerate the previews with `flutter test tool/preview.dart`. These screenshots use a temporary ledger with example data. The app starts empty.
 
 The app bundles [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope) and [Inter](https://github.com/google/fonts/tree/main/ofl/inter). See the accompanying OFL license files in fonts/.

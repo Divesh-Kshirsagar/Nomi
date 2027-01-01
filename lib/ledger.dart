@@ -284,17 +284,29 @@ class Ledger {
   void restore(RecordMap data) {
     require(settings == null, 'Restore requires a fresh installation.');
     atomic(() {
+      // Previous picks may be out of order if the user later selected sequence mode.
+      var sequential = false;
       for (final t in tables) {
         final length = q('pragma table_info($t)').length;
         final sql =
             'insert into $t values (${List.filled(length, "?").join(",")})';
         for (final row in data[t] as List) {
-          run(sql, List<Object?>.from(row));
+          final values = List<Object?>.from(row);
+          if (t == 'challenges' && values[2] == 'sequence') {
+            sequential = true;
+            values[2] = 'any';
+          }
+          run(sql, values);
         }
       }
+      if (sequential) run("update challenges set mode='sequence'");
       require(
         settings != null &&
-            accounts.isNotEmpty &&
+            settings!['digits'] ==
+                NumberFormat.simpleCurrency(name: settings!['currency'])
+                    .decimalDigits &&
+            accounts.any((r) => r['id'] == 'cash') &&
+            q("select id from challenges where id='main'").isNotEmpty &&
             q('select * from challenges').length == 1 &&
             q('pragma foreign_key_check').isEmpty &&
             q('pragma integrity_check').first.values.first == 'ok',

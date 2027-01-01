@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+
 import 'dart:io' show Platform;
 import 'dart:convert';
 import 'dart:math';
@@ -240,12 +242,12 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   Ledger get l => widget.ledger;
   late final FeedbackController fb = widget.feedback ?? FeedbackController();
   final alerts = Alerts();
-  final backups = Backups();
+
   final scroll = ScrollController();
   String page = 'Home', search = '', personId = '', accountId = '';
   int slide = 0;
   bool hide = false, busy = false;
-  String last = '';
+
   @override
   void initState() {
     super.initState();
@@ -253,7 +255,6 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     if (l.settings != null) {
       syncWidget();
       firstPermissionCheck();
-      readLast();
     }
   }
 
@@ -284,11 +285,6 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       notice(
         'Long-press your home screen, open Widgets and choose Nomi Savings.',
       );
-  }
-
-  Future<void> readLast() async {
-    final v = await vault.read(key: 'last');
-    if (mounted) setState(() => last = v ?? '');
   }
 
   @override
@@ -639,56 +635,97 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> cloud(bool restore) async {
+  Future<void> backupFile(bool restore) async {
     if (busy) return;
     setState(() => busy = true);
     try {
+      String? key;
       if (restore) {
-        String key = '';
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Recovery code'),
-            content: TextField(
-              autocorrect: false,
-              onChanged: (v) => key = v.trim(),
+        final file = await FilePicker.pickFile();
+        if (file == null || !mounted) return;
+        final ext = file.extension?.toLowerCase();
+        require(
+          ext == 'nomi' || ext == 'json',
+          'Select a .nomi or .json backup.',
+        );
+        require(
+          (await file.length() ?? 0) <= fileLimit,
+          'Backup exceeds 32 MB.',
+        );
+        if (!mounted) return;
+        if (ext == 'nomi') {
+          var input = '';
+          key = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Recovery code'),
+              content: TextField(
+                autocorrect: false,
+                enableSuggestions: false,
+                obscureText: true,
+                onChanged: (v) => input = v.trim(),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                button('Unlock', () => Navigator.pop(ctx, input)),
+              ],
             ),
-            actions: [button('Find backups', () => Navigator.pop(ctx, true))],
-          ),
-        );
-        if (ok != true) return;
-        await backups.restore(
-          l,
-          key,
-          (files) => choose('Choose a snapshot', {
-            for (final f in files)
-              f.id!: '${f.createdTime?.toLocal()} · ${f.size} bytes',
-          }),
-          (summary) => ask('Restore this ledger?', summary, 'Restore'),
-        );
-        if (l.settings != null) {
-          l.atomic(l.cycles);
-          fb.emit(FeedbackEvent.backupVerified);
-          go('Welcome');
+          );
+          if (key == null) return;
         }
-      } else {
-        var key = await vault.read(key: 'recovery');
-        key ??= keyId(32);
+        final data = await decodeBackup(await file.readAsBytes(), key);
+        if (!mounted) return;
+        final currency = data['settings'].single[2];
+        require(
+          widget.currencies.containsKey(currency),
+          'Unsupported currency.',
+        );
         if (!await ask(
-          'Save your recovery code',
-          'Keep this code somewhere safe outside this device. You need it to restore your encrypted Drive backup.\n\n$key',
-          'I saved it',
+              'Restore this ledger?',
+              '$currency · ${data["transactions"].length} entries\nThis currency will be permanently locked.',
+              'Restore',
+            ) ||
+            !mounted)
+          return;
+        l.restore(data);
+        go('Welcome');
+      } else {
+        final ext = await choose('Export backup', {
+          'nomi': 'Encrypted .nomi (recommended)',
+          'json': 'Unencrypted .json',
+        });
+        if (ext == null || !mounted) return;
+        if (ext == 'nomi') {
+          key = keyId(32);
+          if (!await ask(
+            'Save your recovery code',
+            'Save this code separately. Without it, this file cannot be opened.\n\n$key',
+            'I saved it',
+          ))
+            return;
+        } else if (!await ask(
+          'Unencrypted backup',
+          'Anyone with access to this file can read all your financial data. Store it somewhere private.',
+          'Export JSON',
         ))
           return;
-        await vault.write(key: 'recovery', value: key);
-        await backups.save(l, key);
-        await readLast();
-        fb.emit(FeedbackEvent.backupVerified);
-        notice('Backup verified.');
+        final bytes = await encodeBackup(l.snapshot(), key);
+        final saved = await FilePicker.saveFile(
+          fileName: 'nomi-backup-$today.$ext',
+          bytes: bytes,
+        );
+        if (saved == null || !mounted) return;
+        notice('Backup exported.');
       }
+      fb.emit(FeedbackEvent.backupVerified);
     } catch (e) {
       notice(
-        e is FormatException ? e.message : 'Drive unavailable. Check Google sign-in, connection and recovery code.',
+        e is FormatException
+            ? e.message
+            : 'Could not ${restore ? "restore" : "export"} the backup. Check the file and try again.',
       );
     } finally {
       if (mounted) setState(() => busy = false);
@@ -755,13 +792,13 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          title('Google Drive'),
+          title('File backups'),
           const Text(
-            'Optional encrypted snapshots. Restore on a new device before setting a currency.',
+            'Keep a copy outside this device. Restore before choosing a currency.',
           ),
-          if (last.isNotEmpty) Text('Last verified $last'),
+
           gap,
-          button('Back up now', () => cloud(false)),
+          button('Export backup', () => backupFile(false)),
         ],
       ),
     ),
@@ -772,7 +809,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     const slides = [
       (
         'Private from day one',
-        'Record your money offline. No bank logins. Only encrypted backups you choose go to Google Drive.',
+        'Record your money offline. No bank logins. Your ledger is encrypted on this device. You choose where to export backups.',
       ),
       (
         '365 days of saving',
@@ -827,8 +864,8 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
           child: const Text('Skip introduction'),
         ),
         TextButton(
-          onPressed: () => cloud(true),
-          child: const Text('Restore from Google Drive'),
+          onPressed: () => backupFile(true),
+          child: const Text('Restore from file'),
         ),
       ];
     return [

@@ -8,9 +8,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:googleapis/drive/v3.dart' as drive;
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -182,100 +179,26 @@ Future<RecordMap> unseal(List<int> bytes, String key) async {
   return json['tables'];
 }
 
-class _Client extends http.BaseClient {
-  final String token;
-  final inner = http.Client();
-  _Client(this.token);
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    request.headers['Authorization'] = 'Bearer $token';
-    return inner.send(request);
-  }
-
-  @override
-  void close() => inner.close();
+const fileLimit = 32 * 1024 * 1024;
+Future<Uint8List> encodeBackup(RecordMap data, String? key) async {
+  final bytes = key == null
+      ? utf8.encode(jsonEncode({'version': 1, 'tables': data}))
+      : await seal(data, key);
+  require(bytes.length <= fileLimit, 'Backup exceeds 32 MB.');
+  return Uint8List.fromList(bytes);
 }
 
-class Backups {
-  Future<void>? ready;
-  Future<T> connect<T>(Future<T> Function(drive.DriveApi) work) async {
-    final sign = GoogleSignIn.instance;
-    const id = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
-    const iosId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
-    require(
-      Platform.isIOS ? iosId.isNotEmpty : id.isNotEmpty,
-      'Google Drive is not configured in this build. Your local ledger remains available.',
-    );
-    await (ready ??= sign.initialize(
-      clientId: Platform.isIOS ? iosId : null,
-      serverClientId: id.isEmpty ? null : id,
-    ));
-    final user = await sign.authenticate();
-    final auth = await user.authorizationClient.authorizeScopes([
-      drive.DriveApi.driveAppdataScope,
-    ]);
-    final client = _Client(auth.accessToken);
-    try {
-      return await work(drive.DriveApi(client));
-    } finally {
-      client.close();
-    }
-  }
-
-  Future<List<int>> download(drive.DriveApi api, String id) async {
-    final media = await api.files.get(
-      id,
-      downloadOptions: drive.DownloadOptions.fullMedia,
-    ) as drive.Media;
-    final bytes = <int>[];
-    await for (final chunk in media.stream) {
-      bytes.addAll(chunk);
-      require(bytes.length <= 32000000, 'Backup too large.');
-    }
-    return bytes;
-  }
-
-  Future<void> save(Ledger l, String key) => connect((api) async {
-    final data = await seal(l.snapshot(), key);
-    require(data.length <= 32000000, 'Backup too large.');
-    final file = await api.files.create(
-      drive.File(name: 'nomi-${keyId()}', parents: ['appDataFolder']),
-      uploadMedia: drive.Media(Stream.value(data), data.length),
-    );
-    await unseal(await download(api, file.id!), key);
-    await vault.write(
-      key: 'last',
-      value: DateTime.now().toString().substring(0, 16),
-    );
-  });
-  Future<void> restore(
-    Ledger l,
-    String key,
-    Future<String?> Function(List<drive.File>) pick,
-    Future<bool> Function(String) confirm,
-  ) => connect((api) async {
-    final files = <drive.File>[];
-    String? token;
-    do {
-      final page = await api.files.list(
-        spaces: 'appDataFolder',
-        q: "trashed=false and name contains 'nomi-'",
-        orderBy: 'createdTime desc',
-        pageToken: token,
-        $fields: 'nextPageToken,files(id,createdTime,size)',
-      );
-      files.addAll(page.files ?? []);
-      token = page.nextPageToken;
-    } while (token != null);
-    require(files.isNotEmpty, 'No backups in this Google account.');
-    final chosen = await pick(files);
-    if (chosen == null) return;
-    final data = await unseal(await download(api, chosen), key);
-    if (await confirm(
-      '${data["settings"][0][2]} · ${data["transactions"].length} entries',
-    )) {
-      l.restore(data);
-      await vault.write(key: 'recovery', value: key);
-    }
-  });
+Future<RecordMap> decodeBackup(List<int> bytes, String? key) async {
+  require(bytes.length <= fileLimit, 'Backup exceeds 32 MB.');
+  try {
+    if (key != null) return await unseal(bytes, key);
+    final data = jsonDecode(utf8.decode(bytes));
+    if (data['version'] == 1 && data['tables'] is RecordMap)
+      return data['tables'];
+  } catch (_) {}
+  throw FormatException(
+    key == null
+        ? 'Invalid or unsupported JSON backup.'
+        : 'Check the recovery code and backup file.',
+  );
 }
