@@ -2,7 +2,7 @@
 
 Nomi is a free, open-source personal ledger for Android and iOS. Track everyday spending, recurring bills, loans and the 365-day savings challenge offline. Your ledger stays encrypted on your phone.
 
-[Releases](https://github.com/Divesh-Kshirsagar/Nomi/releases) · [Privacy](PRIVACY.md) · [License](LICENSE) · [SQLite schema](schema.sql)
+[Website](https://divesh-kshirsagar.github.io/Nomi/) · [Releases](https://github.com/Divesh-Kshirsagar/Nomi/releases) · [Privacy](PRIVACY.md) · [License](LICENSE) · [SQLite schema](schema.sql)
 
 ## Screenshots
 
@@ -57,9 +57,9 @@ For a local signed Android build, keep the release keystore and `android/key.pro
 
 Use the checksums and signed APKs on GitHub Releases. Obtainium can follow the public GitHub repository once releases are available. Submit the public project to IzzyOnDroid or F-Droid for review. For iOS testing, build Runner with Xcode and use AltStore or SideStore with your own Apple ID and signing setup.
 
-TODO for publication. Set the About links using `--dart-define=NOMI_REPOSITORY=`, `--dart-define=NOMI_PORTFOLIO=` and `--dart-define=NOMI_SOCIAL=`.
+About includes the project repository and Divesh’s public profiles. Forks can override the links with the `NOMI_REPOSITORY`, `NOMI_GITHUB_PROFILE`, `NOMI_PORTFOLIO`, `NOMI_SOCIAL`, and `NOMI_LINKEDIN` Dart defines.
 
 
 ## Landing page
 
-The static landing page lives in [site/](site/). Open [index.html](site/index.html) for a local preview. Deploy the contents of `site/` to a static host. The page uses bundled assets and has no build step or analytics.
+The static landing page lives in [site/](site/). Open [index.html](site/index.html) for a local preview. GitHub Actions publishes this folder to [GitHub Pages](https://divesh-kshirsagar.github.io/Nomi/) when the site changes on `main`. The page uses bundled assets and has no build step or analytics.

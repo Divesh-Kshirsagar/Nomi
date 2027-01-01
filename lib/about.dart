@@ -1,9 +1,25 @@
 part of 'main.dart';
 
-// TODO: Supply public URLs at release time. Leave unavailable actions hidden.
-const repository = String.fromEnvironment('NOMI_REPOSITORY');
-const portfolio = String.fromEnvironment('NOMI_PORTFOLIO');
-const social = String.fromEnvironment('NOMI_SOCIAL');
+const repository = String.fromEnvironment(
+  'NOMI_REPOSITORY',
+  defaultValue: 'https://github.com/Divesh-Kshirsagar/Nomi',
+);
+const githubProfile = String.fromEnvironment(
+  'NOMI_GITHUB_PROFILE',
+  defaultValue: 'https://github.com/Divesh-Kshirsagar/',
+);
+const portfolio = String.fromEnvironment(
+  'NOMI_PORTFOLIO',
+  defaultValue: 'https://diveshkshirsagar.com',
+);
+const social = String.fromEnvironment(
+  'NOMI_SOCIAL',
+  defaultValue: 'https://x.com/Divesh_SK_1',
+);
+const linkedIn = String.fromEnvironment(
+  'NOMI_LINKEDIN',
+  defaultValue: 'https://www.linkedin.com/in/divesh-kshirsagar/',
+);
 const maker = String.fromEnvironment(
   'NOMI_MAKER',
   defaultValue: 'Divesh Kshirsagar',
@@ -88,8 +104,10 @@ extension _AboutNomi on _State {
     gap,
     for (final link in [
       ('GitHub repository', repository),
+      ('GitHub profile', githubProfile),
       ('Portfolio', portfolio),
-      ('Social profile', social),
+      ('X (Twitter)', social),
+      ('LinkedIn', linkedIn),
     ])
       if (link.$2.isNotEmpty)
         line(
