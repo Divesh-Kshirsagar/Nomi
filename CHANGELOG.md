@@ -4,6 +4,19 @@ This project follows Keep a Changelog and semantic versioning.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+### Added
+- Bill actions for discontinuing recurring bills or deleting incorrect entries.
+- A public landing page and developer links in About.
+
+### Changed
+- Savings uses a lazy day grid, instant progress updates and a solid progress card.
+- The fixed-size Android widget shows days saved with a progress bar and piggy bank.
+
+### Fixed
+- Due reminders are scheduled at 9 AM in the target time zone.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added
