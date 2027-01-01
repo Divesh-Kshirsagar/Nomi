@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' show NumberFormat, Intl;
 import 'ledger.dart';
 import 'services.dart';
 import 'nomi_theme.dart';
+import 'feedback.dart';
 part 'features.dart';
 
 Future<void> main() async {
@@ -45,21 +46,23 @@ Future<void> main() async {
 class Nomi extends StatelessWidget {
   final Ledger ledger;
   final Map<String, String> currencies;
-  const Nomi(this.ledger, this.currencies, {super.key});
+  final FeedbackController? feedback;
+  const Nomi(this.ledger, this.currencies, {super.key, this.feedback});
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Nomi',
     theme: nomiTheme(Brightness.light),
     darkTheme: nomiTheme(Brightness.dark),
-    home: _Shell(ledger, currencies),
+    home: _Shell(ledger, currencies, feedback: feedback),
   );
 }
 
 class _Shell extends StatefulWidget {
   final Ledger ledger;
   final Map<String, String> currencies;
-  const _Shell(this.ledger, this.currencies);
+  final FeedbackController? feedback;
+  const _Shell(this.ledger, this.currencies, {this.feedback});
   @override
   State<_Shell> createState() => _State();
 }
@@ -150,6 +153,7 @@ Widget line(
 
 class _State extends State<_Shell> with WidgetsBindingObserver {
   Ledger get l => widget.ledger;
+  late final FeedbackController fb = widget.feedback ?? FeedbackController();
   final alerts = Alerts();
   final backups = Backups();
   final scroll = ScrollController();
@@ -374,6 +378,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                     l.atomic(() => submit(values));
                     Navigator.pop(ctx, true);
                   } catch (e) {
+                    fb.emit(FeedbackEvent.validationError);
                     update(
                       () => error = e is FormatException
                           ? e.message
@@ -471,6 +476,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
         );
         if (l.settings != null) {
           l.atomic(l.cycles);
+          fb.emit(FeedbackEvent.backupVerified);
           go('Welcome');
         }
       } else {
@@ -485,6 +491,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
         await vault.write(key: 'recovery', value: key);
         await backups.save(l, key);
         await readLast();
+        fb.emit(FeedbackEvent.backupVerified);
         notice('Backup verified.');
       }
     } catch (e) {
@@ -506,6 +513,27 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       subtitle: const Text('Daily savings at 7 pm and upcoming dues at 9 am'),
       value: l.settings!['reminders'] == 1,
       onChanged: toggle,
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Animations'),
+      subtitle: const Text('Subtle transitions when saving or switching tabs'),
+      value: fb.preferences.motionEnabled,
+      onChanged: (v) => setState(() => fb.preferences.motionEnabled = v),
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Haptic feedback'),
+      subtitle: const Text('Light taps on saved entries and completed actions'),
+      value: fb.preferences.hapticsEnabled,
+      onChanged: (v) => setState(() => fb.preferences.hapticsEnabled = v),
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Sound effects'),
+      subtitle: const Text('Optional soft click on saved actions'),
+      value: fb.preferences.soundsEnabled,
+      onChanged: (v) => setState(() => fb.preferences.soundsEnabled = v),
     ),
     gap,
     title('Google Drive'),
@@ -588,6 +616,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
               'Lock ${e.key} & finish',
             )) {
               l.start(e.key, DateTime.now().timeZoneName);
+              fb.emit(FeedbackEvent.currencyCommitted);
               go('Welcome');
             }
           }, value: NumberFormat.simpleCurrency(name: e.key).format(12345.67)),
@@ -665,8 +694,13 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                     if (dock)
                       NomiDock(
                         current: NomiTab.values.byName(page.toLowerCase()),
-                        onSelect: (t) =>
-                            go(['Home', 'Savings', 'Menu'][t.index]),
+                        onSelect: (t) {
+                          final next = ['Home', 'Savings', 'Menu'][t.index];
+                          if (next != page) {
+                            fb.emit(FeedbackEvent.dockSelected);
+                            go(next);
+                          }
+                        },
                       ),
                   ],
                 ),

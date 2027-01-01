@@ -173,24 +173,29 @@ class NomiDock extends StatelessWidget {
       final active = tab == current;
       final label = labels[tab.index];
       final icon = Icon(glyphs[tab.index]);
+      final reduced = MediaQuery.disableAnimationsOf(context);
       return Semantics(
         selected: active,
-        child: active
-            ? FilledButton.icon(
-                onPressed: () => onSelect(tab),
-                icon: icon,
-                label: Text(label),
-              )
-            : IconButton.filled(
-                tooltip: label,
-                onPressed: () => onSelect(tab),
-                icon: icon,
-                style: IconButton.styleFrom(
-                  backgroundColor: scheme.surface,
-                  foregroundColor: scheme.onSurface,
-                  minimumSize: const Size.square(52),
+        child: AnimatedSize(
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          child: active
+              ? FilledButton.icon(
+                  onPressed: () => onSelect(tab),
+                  icon: icon,
+                  label: Text(label),
+                )
+              : IconButton.filled(
+                  tooltip: label,
+                  onPressed: () => onSelect(tab),
+                  icon: icon,
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.surface,
+                    foregroundColor: scheme.onSurface,
+                    minimumSize: const Size.square(52),
+                  ),
                 ),
-              ),
+        ),
       );
     }
 

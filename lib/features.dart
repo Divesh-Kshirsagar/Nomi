@@ -38,7 +38,13 @@ extension Features on _State {
         'Total balance · ${l.code}',
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      title(hide ? '••••' : l.money(total), 36),
+      AnimatedSwitcher(
+        duration: fb.duration(context, const Duration(milliseconds: 160)),
+        child: KeyedSubtree(
+          key: ValueKey('${hide ? "hidden" : total}'),
+          child: title(hide ? '••••' : l.money(total), 36),
+        ),
+      ),
       FilledButton.icon(
         onPressed: () => entry(),
         icon: const Icon(Icons.add),
@@ -214,6 +220,15 @@ extension Features on _State {
               [who.toLowerCase(), v['Follow up']],
             );
           }
+          if (k == 'Received' || k == 'Returned') {
+            fb.emit(
+              l.net(who.toLowerCase()) == 0
+                  ? FeedbackEvent.settlementComplete
+                  : FeedbackEvent.partialRepayment,
+            );
+          } else {
+            fb.emit(FeedbackEvent.movementSaved);
+          }
         } else {
           require(
             v['Destination'] != v['Account'],
@@ -231,6 +246,7 @@ extension Features on _State {
             category: v['Category'] ?? '',
             tags: v['Tags (comma separated)'],
           );
+          fb.emit(FeedbackEvent.movementSaved);
         }
       },
     );
@@ -376,12 +392,18 @@ extension Features on _State {
         return;
       if (undo) {
         l.run('delete from marks where n=?', [n]);
+        fb.emit(FeedbackEvent.dayUndone);
       } else {
         l.run("insert or ignore into marks values('main',?,?,?)", [
           n,
           today,
           c['wallet'],
         ]);
+        fb.emit(
+          marked.length + 1 >= 365
+              ? FeedbackEvent.challengeCompleted
+              : FeedbackEvent.dayConfirmed,
+        );
       }
       refresh();
     }
@@ -633,11 +655,14 @@ extension Features on _State {
         'Pay from': wallets,
         'Log expense': r['auto_log'] == 1,
       },
-      (v) => l.pay(
-        id,
-        l.amount(v['Amount'], zero: true),
-        v['Log expense'] ? v['Pay from'] : null,
-      ),
+      (v) {
+        l.pay(
+          id,
+          l.amount(v['Amount'], zero: true),
+          v['Log expense'] ? v['Pay from'] : null,
+        );
+        fb.emit(FeedbackEvent.billPaid);
+      },
       action: 'Mark as paid',
       image:
           RegExp(
@@ -741,6 +766,7 @@ extension Features on _State {
                         p,
                         interest,
                       ]);
+                      fb.emit(FeedbackEvent.valueUpdated);
                     },
                   ),
             value: l.money(i['balance']),
@@ -797,11 +823,14 @@ extension Features on _State {
         () => form(
           'Update valuation',
           {'Value': l.input(r['value']), 'Date': today},
-          (v) => l.run('insert or replace into valuations values(?,?,?)', [
-            r['id'],
-            v['Date'],
-            l.amount(v['Value'], zero: true),
-          ]),
+          (v) {
+            l.run('insert or replace into valuations values(?,?,?)', [
+              r['id'],
+              v['Date'],
+              l.amount(v['Value'], zero: true),
+            ]);
+            fb.emit(FeedbackEvent.valueUpdated);
+          },
         ),
         value: l.money(r['value']),
       ),
