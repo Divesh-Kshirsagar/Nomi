@@ -24,7 +24,7 @@ enum FeedbackEvent {
 
 enum HapticKind { selection, light, medium }
 
-enum SoundKind { click, ping }
+enum SoundKind { click, ping, undo, milestone, resolution }
 
 class FeedbackPreferences {
   FeedbackPreferences({
@@ -134,8 +134,8 @@ class FeedbackController {
   }
 
   HapticKind? _hapticFor(FeedbackEvent event) => switch (event) {
-    FeedbackEvent.dockSelected ||
-    FeedbackEvent.dayConfirmed => HapticKind.selection,
+    FeedbackEvent.dockSelected => HapticKind.selection,
+    FeedbackEvent.dayConfirmed ||
     FeedbackEvent.currencyCommitted ||
     FeedbackEvent.movementSaved ||
     FeedbackEvent.partialRepayment ||
@@ -149,17 +149,16 @@ class FeedbackController {
   };
 
   SoundKind? _soundFor(FeedbackEvent event) => switch (event) {
+    FeedbackEvent.dayUndone => SoundKind.undo,
+    FeedbackEvent.challengeCompleted => SoundKind.milestone,
+    FeedbackEvent.billPaid ||
+    FeedbackEvent.settlementComplete => SoundKind.resolution,
     FeedbackEvent.currencyCommitted ||
     FeedbackEvent.movementSaved ||
-    FeedbackEvent.billPaid => SoundKind.click,
-    FeedbackEvent.settlementComplete ||
-    FeedbackEvent.dayConfirmed ||
-    FeedbackEvent.challengeCompleted ||
-    FeedbackEvent.backupVerified => SoundKind.ping,
-    FeedbackEvent.dockSelected ||
     FeedbackEvent.partialRepayment ||
-    FeedbackEvent.dayUndone ||
-    FeedbackEvent.valueUpdated ||
-    FeedbackEvent.validationError => null,
+    FeedbackEvent.valueUpdated => SoundKind.click,
+    FeedbackEvent.dayConfirmed ||
+    FeedbackEvent.backupVerified => SoundKind.ping,
+    _ => null,
   };
 }

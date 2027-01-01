@@ -68,7 +68,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.grid_view_rounded));
     await t.pumpAndSettle();
-    await tap('1');
+    await tap('Mark your first day');
     await tap('Mark saved');
     expect(l.streak, 1);
     await t.tap(find.byIcon(Icons.menu_rounded));
@@ -83,7 +83,7 @@ void main() {
     ]) {
       await tap(label);
       if (label == 'Bills') {
-        await tap('Add bill');
+        await tap('Add first bill');
         await tap('Fixed');
         await t.enterText(find.byType(TextFormField).first, 'Electricity');
         await t.enterText(find.byType(TextFormField).last, '120');
@@ -102,7 +102,7 @@ void main() {
         expect(l.q('select * from repayments').length, 1);
       }
       if (label == 'Investments') {
-        await tap('Add investment');
+        await tap('Add valuation');
         await t.enterText(find.byType(TextFormField).first, 'Index');
         await t.enterText(find.byType(TextFormField).at(1), '500');
         await t.enterText(find.byType(TextFormField).last, '510');

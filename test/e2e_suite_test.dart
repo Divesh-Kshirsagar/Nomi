@@ -321,11 +321,11 @@ void main() {
       await t.tap(find.byIcon(Icons.menu_rounded));
       await t.pumpAndSettle();
       await tapText(t, 'Bills');
-      expect(find.text('All bills paid'), findsOneWidget);
+      expect(find.text('No bills yet'), findsOneWidget);
       await t.tap(find.byIcon(Icons.chevron_left).first);
       await t.pumpAndSettle();
       await tapText(t, 'People');
-      expect(find.text('All settled'), findsOneWidget);
+      expect(find.text('No one tracked yet'), findsOneWidget);
     });
   });
 

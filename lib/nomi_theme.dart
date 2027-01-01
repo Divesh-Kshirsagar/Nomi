@@ -204,7 +204,7 @@ class NomiDock extends StatelessWidget {
     );
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.all(12),
+      minimum: const EdgeInsets.all(NomiSpace.md),
       child: Center(
         heightFactor: 1,
         child: Container(
@@ -309,9 +309,9 @@ class NomiDock extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         item(NomiTab.home, v.dx),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: NomiSpace.sm),
                         item(NomiTab.savings, v.dy),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: NomiSpace.sm),
                         item(NomiTab.menu, (1 - v.dx - v.dy).clamp(0.0, 1.0)),
                       ],
                     ),
@@ -324,4 +324,25 @@ class NomiDock extends StatelessWidget {
       ),
     );
   }
+}
+
+abstract final class NomiSpace {
+  static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0, xl = 24.0, xxl = 32.0;
+}
+
+abstract final class NomiType {
+  static const title = TextStyle(
+    fontFamily: 'Manrope',
+    fontWeight: FontWeight.w600,
+    letterSpacing: -.55,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const subtitle = TextStyle(fontWeight: FontWeight.w600, fontSize: 16);
+  static const body = TextStyle(fontSize: 15, height: 1.4);
+  static const caption = TextStyle(fontSize: 13, height: 1.4);
+  static const amount = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 }

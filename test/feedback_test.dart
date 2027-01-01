@@ -104,10 +104,10 @@ void main() {
       onSound: (k) async => sounds.add(k),
     );
     fb.emit(FeedbackEvent.dayConfirmed);
-    expect(haptics, [HapticKind.selection]);
+    expect(haptics, [HapticKind.light]);
     expect(sounds, isEmpty);
     fb.emit(FeedbackEvent.dayUndone);
-    expect(haptics, [HapticKind.selection]);
+    expect(haptics, [HapticKind.light]);
     expect(sounds, isEmpty);
   });
 

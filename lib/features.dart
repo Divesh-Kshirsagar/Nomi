@@ -5,6 +5,26 @@ Map<String, String> options(String labels) => {
 };
 
 extension Features on _State {
+  Widget starter() => guide(
+    Icons.account_balance_wallet_outlined,
+    'Set up your accounts',
+    'Start with your cash balance, then add a bank account or digital wallet.',
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button('Set starting cash', () {
+          accountId = 'cash';
+          go('Account');
+        }),
+        if (page == 'Home')
+          TextButton(
+            onPressed: () => go('Accounts'),
+            child: const Text('Add a bank or wallet'),
+          ),
+      ],
+    ),
+  );
+
   List<Widget> home() {
     final rows = l.accounts;
     final total = rows.fold<int>(0, (n, r) => n + (r['balance'] as int));
@@ -20,7 +40,7 @@ extension Features on _State {
           ClipOval(
             child: Image.asset('assets/icon.png', width: 44, height: 44),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: NomiSpace.md),
           Expanded(child: title('Nomi', 26)),
           IconButton(
             tooltip: hide ? 'Show balances' : 'Hide balances',
@@ -132,6 +152,10 @@ extension Features on _State {
         ],
       ),
       if (!hide) ...history(limit: 5),
+      if (!hide &&
+          rows.length == 1 &&
+          l.q('select 1 from transactions limit 1').isEmpty)
+        starter(),
     ];
   }
 
@@ -139,10 +163,10 @@ extension Features on _State {
     const destinations = [
       ('Accounts', Icons.account_balance_wallet_outlined, 'Cash & banks'),
       ('History', Icons.history, 'All activity'),
-      ('People', Icons.people_outline, 'Lent & borrowed'),
+      ('People', Icons.people_outline, 'Money lent, borrowed & repayments'),
       ('Bills', Icons.receipt_long_outlined, 'Upcoming dues'),
-      ('Loans', Icons.account_balance_outlined, 'Repayments'),
-      ('Investments', Icons.trending_up, 'Holdings & value'),
+      ('Loans', Icons.account_balance_outlined, 'Principal, EMIs & interest'),
+      ('Investments', Icons.trending_up, 'Manual valuations'),
     ];
     return [
       LayoutBuilder(
@@ -412,6 +436,9 @@ extension Features on _State {
   }
 
   List<Widget> accounts() => [
+    if (wallets.length == 1 &&
+        l.q('select 1 from transactions limit 1').isEmpty)
+      starter(),
     summary(
       Icons.account_balance_wallet_outlined,
       'Across all accounts',
@@ -483,6 +510,18 @@ extension Features on _State {
     final rows = l.q(
       'select name,id,owed_to_me n from people join net on id=person order by abs(n) desc',
     );
+    if (rows.isEmpty)
+      return [
+        guide(
+          Icons.people_outline,
+          'No one tracked yet',
+          'Log money lent or borrowed, repayments and follow-up reminders. Use unique names for people with the same name.',
+          button('Add entry', () async {
+            final kind = await choose('People', options('Lent|Borrowed'));
+            if (kind != null && mounted) await entry(kind);
+          }),
+        ),
+      ];
     return [
       if (rows.isNotEmpty)
         summary(
@@ -564,6 +603,7 @@ extension Features on _State {
         undo ? 'Undo' : 'Mark saved',
       ))
         return;
+      celebration = null;
       if (undo) {
         l.run('delete from marks where n=?', [n]);
         fb.emit(FeedbackEvent.dayUndone);
@@ -573,8 +613,17 @@ extension Features on _State {
           today,
           c['wallet'],
         ]);
+        final count = marked.length + 1;
+        final saved = p['saved_units'] as int;
+        final milestones = [
+          if ([7, 30, 100, 365].contains(count)) '$count days completed!',
+          if (count == 183) 'Halfway through the challenge!',
+          if (saved < 10000 && saved + n >= 10000)
+            '${l.money(10000 * l.factor)} saved!',
+        ];
+        if (milestones.isNotEmpty) celebration = milestones.join(' · ');
         fb.emit(
-          marked.length + 1 >= 365
+          celebration != null
               ? FeedbackEvent.challengeCompleted
               : FeedbackEvent.dayConfirmed,
         );
@@ -610,7 +659,38 @@ extension Features on _State {
                         ),
                     ],
                   ),
-                  title('${l.money(p["saved_units"] * l.factor)} saved', 26),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: (p['saved_units'] as int).toDouble()),
+                    duration: fb.duration(
+                      context,
+                      const Duration(milliseconds: 360),
+                    ),
+                    builder: (_, amount, child) => title(
+                      '${l.money(amount.round() * l.factor)} / ${l.money(66795 * l.factor)}',
+                      22,
+                    ),
+                  ),
+                  if (celebration != null)
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(celebration),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: fb.duration(
+                        context,
+                        const Duration(milliseconds: 600),
+                      ),
+                      builder: (_, v, child) => Transform.scale(
+                        scale: 1 + .1 * sin(v * pi),
+                        child: child,
+                      ),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '✨  $celebration  ✨',
+                          style: NomiType.subtitle,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: NomiSpace.sm),
                   TweenAnimationBuilder<double>(
                     tween: Tween(end: marked.length / 365),
                     duration: fb.duration(
@@ -628,7 +708,7 @@ extension Features on _State {
                   Text(
                     '${marked.length} of 365 days   ·   ${(marked.length * 100 / 365).round()}%   ·   ${l.streak} day streak',
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: NomiSpace.sm),
                   Text('${l.money(p["remaining_units"] * l.factor)} remaining'),
                 ],
               ),
@@ -660,12 +740,39 @@ extension Features on _State {
           hint: 'Changes apply to future marks.',
         ),
       ),
-      if (free.isEmpty)
+      const Text(
+        'Marking a day reserves money in the linked account without moving it. Tap a completed day to undo.',
+        style: NomiType.caption,
+      ),
+      if (Platform.isAndroid)
+        const Text(
+          'Tap the widget icon above to add progress to your home screen.',
+          style: NomiType.caption,
+        ),
+      gap,
+      if (marked.isEmpty && guidance)
+        guide(
+          Icons.lightbulb_outline,
+          'How it works',
+          'Sequential follows days 1 to 365. Pick any day lets you save small amounts on tight days and larger ones on payday.',
+          button('Mark your first day', () => mark(1)),
+          dismiss: dismissGuide,
+        )
+      else if (free.isEmpty)
         title('Challenge complete!')
       else
         button(
           seq ? 'Save day ${free.first}' : 'Pick a random day',
           () => mark(seq ? free.first : free[Random().nextInt(free.length)]),
+        ),
+      gap,
+      if (free.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ActionChip(
+            label: Text("Today's pick: Day ${free.first}"),
+            onPressed: () => mark(free.first),
+          ),
         ),
       gap,
       for (int start = 1; start <= 365; start += columns)
@@ -779,11 +886,24 @@ extension Features on _State {
           ),
           detail: 'Next due ${rows.first["due"]}',
         ),
-      button('Add bill', addBill),
+      if (rows.isEmpty)
+        guide(
+          Icons.receipt_long_outlined,
+          'No bills yet',
+          'Track fixed bills, variable amounts, daily deliveries like milk, or meter readings.',
+          button('Add first bill', addBill),
+        )
+      else if (rows.any((r) => r['paid_at'] == null))
+        button('Add bill', addBill),
       gap,
-      if (rows.every((r) => r['paid_at'] != null)) ...[
+      if (rows.isNotEmpty && rows.every((r) => r['paid_at'] != null)) ...[
         illustration(5),
-        title('All bills paid'),
+        guide(
+          Icons.done_all,
+          'All bills settled ✓',
+          'Nothing due right now. Recurring bills appear here automatically.',
+          button('Add a bill', addBill),
+        ),
       ],
       for (final r in rows)
         line(
@@ -899,54 +1019,64 @@ extension Features on _State {
     final rows = l.q(
       'select d.*,d.principal-coalesce(sum(r.principal),0) remaining from debts d left join installments i on d.id=i.debt left join repayments r on r.installment=i.id group by d.id',
     );
-    return [
-      summary(
-        Icons.account_balance_outlined,
-        'Outstanding principal',
-        l.money(rows.fold<int>(0, (v, r) => v + (r['remaining'] as int))),
-      ),
-      button(
-        'Add loan',
-        () => form(
-          'Outstanding loan',
-          {
-            'Lender': '',
-            'Principal': '',
-            'Installments': '1',
-            'First due': today,
-          },
-          (v) {
-            final n = int.tryParse(v['Installments']) ?? 0;
-            final total = l.amount(v['Principal']);
-            require(
-              n > 0 && n <= 600 && n <= total && v['Lender'] != '',
-              'Enter a lender and 1–600 installments.',
+    final add = button(
+      'Add loan',
+      () => form(
+        'Outstanding loan',
+        {
+          'Lender': '',
+          'Principal': '',
+          'Installments': '1',
+          'First due': today,
+        },
+        (v) {
+          final n = int.tryParse(v['Installments']) ?? 0;
+          final total = l.amount(v['Principal']);
+          require(
+            n > 0 && n <= 600 && n <= total && v['Lender'] != '',
+            'Enter a lender and 1–600 installments.',
+          );
+          final id = keyId();
+          final d = DateTime.parse(v['First due']);
+          l.run('insert into debts values(?,?,?,?)', [
+            id,
+            v['Lender'],
+            total,
+            today,
+          ]);
+          for (int i = 0; i < n; i++) {
+            final due = DateTime(
+              d.year,
+              d.month + i,
+              min(d.day, DateTime(d.year, d.month + i + 1, 0).day),
             );
-            final id = keyId();
-            final d = DateTime.parse(v['First due']);
-            l.run('insert into debts values(?,?,?,?)', [
+            l.run('insert into installments values(?,?,?,?)', [
+              keyId(),
               id,
-              v['Lender'],
-              total,
-              today,
+              date(due),
+              total ~/ n + (i < total % n ? 1 : 0),
             ]);
-            for (int i = 0; i < n; i++) {
-              final due = DateTime(
-                d.year,
-                d.month + i,
-                min(d.day, DateTime(d.year, d.month + i + 1, 0).day),
-              );
-              l.run('insert into installments values(?,?,?,?)', [
-                keyId(),
-                id,
-                date(due),
-                total ~/ n + (i < total % n ? 1 : 0),
-              ]);
-            }
-          },
-          hint: 'Split current principal into monthly installments. This does not change account balances.',
-        ),
+          }
+        },
+        hint: 'Split current principal into monthly installments. This does not change account balances.',
       ),
+    );
+    return [
+      if (rows.every((r) => r['remaining'] == 0))
+        guide(
+          Icons.account_balance_outlined,
+          'No active loans',
+          'Track outstanding principal, monthly installments and interest payments.',
+          add,
+        )
+      else ...[
+        summary(
+          Icons.account_balance_outlined,
+          'Outstanding principal',
+          l.money(rows.fold<int>(0, (v, r) => v + (r['remaining'] as int))),
+        ),
+        add,
+      ],
       gap,
       for (final r in rows) ...[
         title(r['lender']),
@@ -990,7 +1120,9 @@ extension Features on _State {
                         p,
                         interest,
                       ]);
-                      _savedCue = FeedbackEvent.valueUpdated;
+                      _savedCue = p == i['balance']
+                          ? FeedbackEvent.billPaid
+                          : FeedbackEvent.partialRepayment;
                     },
                   ),
             value: l.money(i['balance']),
@@ -1010,43 +1142,53 @@ extension Features on _State {
     final rows = l.q(
       'select h.*,v.value,v.as_of from holdings h join valuations v on h.id=v.holding where v.as_of=(select max(as_of) from valuations where holding=h.id)',
     );
+    final add = button(
+      rows.isEmpty ? 'Add valuation' : 'Add investment',
+      () => form(
+        'Manual holding',
+        {
+          'Name': '',
+          'Type': options(
+            'Mutual fund|Stock|Fixed deposit|Bond|Gold / commodity',
+          ),
+          'Cost': '',
+          'Value': '',
+        },
+        (v) {
+          require(v['Name'] != '', 'Enter a name.');
+          final id = keyId();
+          l.run('insert into holdings values(?,?,?,?)', [
+            id,
+            v['Name'],
+            v['Type'],
+            l.amount(v['Cost']),
+          ]);
+          l.run('insert into valuations values(?,?,?)', [
+            id,
+            today,
+            l.amount(v['Value'], zero: true),
+          ]);
+        },
+      ),
+    );
     return [
-      summary(
-        Icons.trending_up,
-        'Portfolio value',
-        l.money(rows.fold<int>(0, (v, r) => v + (r['value'] as int))),
-        detail:
-            'Invested ${l.money(rows.fold<int>(0, (v, r) => v + (r["invested"] as int)))}',
-      ),
-      button(
-        'Add investment',
-        () => form(
-          'Manual holding',
-          {
-            'Name': '',
-            'Type': options(
-              'Mutual fund|Stock|Fixed deposit|Bond|Gold / commodity',
-            ),
-            'Cost': '',
-            'Value': '',
-          },
-          (v) {
-            require(v['Name'] != '', 'Enter a name.');
-            final id = keyId();
-            l.run('insert into holdings values(?,?,?,?)', [
-              id,
-              v['Name'],
-              v['Type'],
-              l.amount(v['Cost']),
-            ]);
-            l.run('insert into valuations values(?,?,?)', [
-              id,
-              today,
-              l.amount(v['Value'], zero: true),
-            ]);
-          },
+      if (rows.isEmpty)
+        guide(
+          Icons.trending_up,
+          'No valuations yet',
+          'Add dated valuations manually. No live quotes or bank sync.',
+          add,
+        )
+      else ...[
+        summary(
+          Icons.trending_up,
+          'Portfolio value',
+          l.money(rows.fold<int>(0, (v, r) => v + (r['value'] as int))),
+          detail:
+              'Invested ${l.money(rows.fold<int>(0, (v, r) => v + (r["invested"] as int)))}',
         ),
-      ),
+        add,
+      ],
       gap,
       for (final r in rows)
         line(

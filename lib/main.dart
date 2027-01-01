@@ -46,7 +46,7 @@ Future<void> main() async {
         home: Scaffold(
           body: Center(
             child: Padding(
-              padding: EdgeInsets.all(32),
+              padding: EdgeInsets.all(NomiSpace.xxl),
               child: Text(
                 'Nomi could not unlock your ledger. Unlock the device and reopen the app. Your data has not been reset.',
               ),
@@ -82,17 +82,40 @@ class _Shell extends StatefulWidget {
   State<_Shell> createState() => _State();
 }
 
-const gap = SizedBox(height: 16);
+const gap = SizedBox(height: NomiSpace.lg);
 Widget title(String s, [double size = 22]) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 8),
-  child: Text(
-    s,
-    style: TextStyle(
-      fontFamily: 'Manrope',
-      fontSize: size,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -.55,
-      fontFeatures: const [FontFeature.tabularFigures()],
+  padding: const EdgeInsets.symmetric(vertical: NomiSpace.sm),
+  child: Text(s, style: NomiType.title.copyWith(fontSize: size)),
+);
+Widget guide(
+  IconData icon,
+  String heading,
+  String copy,
+  Widget action, {
+  VoidCallback? dismiss,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: NomiSpace.lg),
+  child: GlassPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(icon),
+            const SizedBox(width: NomiSpace.sm),
+            Expanded(child: title(heading, 18)),
+            if (dismiss != null)
+              IconButton(
+                tooltip: 'Dismiss',
+                onPressed: dismiss,
+                icon: const Icon(Icons.close),
+              ),
+          ],
+        ),
+        Text(copy, style: NomiType.body),
+        gap,
+        action,
+      ],
     ),
   ),
 );
@@ -177,7 +200,7 @@ Widget summary(IconData icon, String label, String amount, {String? detail}) =>
             Row(
               children: [
                 badge(icon),
-                const SizedBox(width: 12),
+                const SizedBox(width: NomiSpace.md),
                 Expanded(
                   child: Text(
                     label,
@@ -220,13 +243,7 @@ Widget line(
                 constraints: const BoxConstraints(maxWidth: 118),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: Text(value, style: NomiType.amount),
                 ),
               )
             : tap == null
@@ -246,7 +263,8 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   final scroll = ScrollController();
   String page = 'Home', search = '', personId = '', accountId = '';
   int slide = 0;
-  bool hide = false, busy = false;
+  bool hide = false, busy = false, guidance = true;
+  String? celebration;
 
   @override
   void initState() {
@@ -322,6 +340,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  void dismissGuide() => setState(() => guidance = false);
   void togglePrivacy() => setState(() => hide = !hide);
   void refresh() {
     if (mounted) {
@@ -344,7 +363,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
             content: Row(
               children: [
                 const Icon(Icons.info_outline),
-                const SizedBox(width: 12),
+                const SizedBox(width: NomiSpace.md),
                 Expanded(child: Text(message)),
               ],
             ),
@@ -354,6 +373,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
 
   String sectionOrigin = 'Menu';
   void go(String s) {
+    if(s!="Savings")celebration=null;
     if (page == 'Home' || page == 'Menu') sectionOrigin = page;
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() => page = s);
@@ -405,7 +425,18 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                   _ => Icons.radio_button_unchecked,
                 },
                 e.value,
-                '',
+                switch ((heading, e.key)) {
+                  ('Add entry', 'Transfer') => 'Moves money between your accounts without counting as spending.',
+                  ('Bill type', 'fixed') =>
+                    'The same amount each cycle, like rent.',
+                  ('Bill type', 'variable') =>
+                    'Enter the final amount before paying.',
+                  ('Bill type', 'unit') =>
+                    'Multiply deliveries by a unit price.',
+                  ('Bill type', 'meter') =>
+                    'Charge for the difference between meter readings.',
+                  _ => '',
+                },
                 () => Navigator.pop(ctx, e.key),
                 plainIcon: heading == "Add entry",
               ),
@@ -733,6 +764,12 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
   }
 
   List<Widget> settings() => [
+    line(
+      Icons.shield_outlined,
+      '100% offline',
+      'Encrypted on this device · No bank logins or tracking',
+      null,
+    ),
     title('Currency'),
     line(Icons.lock_outline, '${l.code}  ·  Permanently locked', '', null),
     title('Preferences', 19),
@@ -743,7 +780,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
             contentPadding: EdgeInsets.zero,
             title: const Text('Local reminders'),
             subtitle: const Text(
-              'Daily savings at 7 pm and upcoming dues at 9 am',
+              'Daily savings at 7 PM · Bills, loans and follow-ups at 9 AM',
             ),
             value: l.settings!['reminders'] == 1,
             onChanged: toggle,
@@ -813,7 +850,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
       ),
       (
         '365 days of saving',
-        'Save 1 through 365 in order or pick a number that fits today.',
+        'Save 1 on day 1 up to 365 on day 365. That adds up to 66,795 in your chosen currency in one year.',
       ),
       (
         'Remember the little things',
@@ -995,7 +1032,7 @@ class _State extends State<_Shell> with WidgetsBindingObserver {
                     ),
                     if (ready && page == 'Welcome')
                       Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(NomiSpace.lg),
                         child: SizedBox(
                           width: double.infinity,
                           child: button('Continue to Nomi', () => go('Home')),
